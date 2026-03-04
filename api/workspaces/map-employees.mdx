@@ -1,0 +1,180 @@
+---
+title: Map employees
+description: Configure employee mapping settings for a workspace
+---
+
+## GET /api/v2/workspaces/{workspace_id}/map_employees/
+
+Retrieve the current employee mapping configuration for a workspace.
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Response
+
+<ResponseField name="workspace_general_settings" type="object">
+  <Expandable title="properties">
+    <ResponseField name="employee_field_mapping" type="string">
+      How employees are mapped to QuickBooks Online. Options: `EMPLOYEE`, `VENDOR`
+    </ResponseField>
+    
+    <ResponseField name="auto_map_employees" type="string">
+      Auto-mapping strategy. Options: `EMAIL`, `NAME`, `EMPLOYEE_CODE`, `null`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X GET \
+  https://api.fylehq.com/api/v2/workspaces/1/map_employees/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+### Example Response
+
+```json
+{
+  "workspace_general_settings": {
+    "employee_field_mapping": "EMPLOYEE",
+    "auto_map_employees": "EMAIL"
+  }
+}
+```
+
+## PUT /api/v2/workspaces/{workspace_id}/map_employees/
+
+Update employee mapping configuration for a workspace.
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Request Body
+
+<ParamField body="workspace_general_settings" type="object" required>
+  <Expandable title="properties">
+    <ParamField body="employee_field_mapping" type="string" required>
+      Map employees to `EMPLOYEE` or `VENDOR` in QuickBooks Online
+    </ParamField>
+    
+    <ParamField body="auto_map_employees" type="string">
+      Auto-mapping strategy: `EMAIL`, `NAME`, `EMPLOYEE_CODE`, or `null` to disable
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Example Request
+
+```bash cURL
+curl -X PUT \
+  https://api.fylehq.com/api/v2/workspaces/1/map_employees/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workspace_general_settings": {
+      "employee_field_mapping": "VENDOR",
+      "auto_map_employees": "EMAIL"
+    }
+  }'
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/v2/workspaces/1/map_employees/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN",
+    "Content-Type": "application/json"
+}
+data = {
+    "workspace_general_settings": {
+        "employee_field_mapping": "VENDOR",
+        "auto_map_employees": "EMAIL"
+    }
+}
+
+response = requests.put(url, json=data, headers=headers)
+print(response.json())
+```
+
+### Response
+
+Returns the updated configuration.
+
+```json
+{
+  "workspace_general_settings": {
+    "employee_field_mapping": "VENDOR",
+    "auto_map_employees": "EMAIL"
+  }
+}
+```
+
+## Employee Field Mapping Options
+
+### EMPLOYEE
+
+Maps Fyle employees to QuickBooks Online **Employee** entities. Use this when:
+- You have QuickBooks Online Payroll
+- Employees exist in the QBO Employee list
+- You want to track reimbursable expenses by employee
+
+### VENDOR
+
+Maps Fyle employees to QuickBooks Online **Vendor** entities. Use this when:
+- You don't have QBO Payroll
+- You reimburse employees as vendors
+- You need to create Bills for reimbursable expenses
+
+## Auto-Mapping Strategies
+
+### EMAIL
+
+Automatically matches employees by email address:
+- Fyle employee email must match QBO Employee/Vendor email
+- Case-insensitive matching
+- Most reliable method
+
+### NAME
+
+Matches employees by display name:
+- Fyle employee name must match QBO display name
+- Case-insensitive matching
+- May have conflicts with similar names
+
+### EMPLOYEE_CODE
+
+Matches using Fyle employee code:
+- Requires employee codes to be set in Fyle
+- Must match QBO Employee/Vendor display name or account number
+- Useful for organizations with structured employee IDs
+
+### null (Disabled)
+
+Disables automatic mapping:
+- All employees must be mapped manually
+- Provides maximum control
+- Use when automatic matching is unreliable
+
+## Usage Notes
+
+<Note>
+Changing `employee_field_mapping` after expenses have been exported may require remapping employees and could affect existing mappings.
+</Note>
+
+<Warning>
+The auto-mapping feature only runs when explicitly triggered via the [auto-map employees endpoint](/api/mappings/employee-mappings#trigger-auto-mapping). Changing the setting here does not automatically remap existing employees.
+</Warning>
+
+## Related Resources
+
+- [Employee Mappings](/api/mappings/employee-mappings) - Manage individual employee mappings
+- [Export Settings](/api/workspaces/export-settings) - Configure export behavior
+- [Workspace Settings](/api/workspaces/settings) - General workspace configuration

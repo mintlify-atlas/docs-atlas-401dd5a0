@@ -31,7 +31,7 @@ To authenticate with the Fyle QBO API, you first need to obtain an access token 
 
 Authenticate with Fyle's OAuth service to obtain an access token. The Fyle authentication endpoints are available at:
 
-```
+```text
 POST /api/auth/login/
 POST /api/auth/logout/
 POST /api/auth/refresh/
@@ -47,7 +47,7 @@ Once authenticated with Fyle, you'll receive a JWT access token that can be used
 
 Include the JWT token in the `Authorization` header of every API request:
 
-```
+```text
 Authorization: Bearer <your_jwt_token>
 ```
 

@@ -88,6 +88,7 @@
               "api/workspaces/settings",
               "api/workspaces/export-settings",
               "api/workspaces/import-settings",
+              "api/workspaces/map-employees",
               "api/workspaces/advanced-configurations"
             ]
           },
