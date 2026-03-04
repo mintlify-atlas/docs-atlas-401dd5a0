@@ -1,80 +1,408 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: 'Quickstart'
+description: 'Get up and running with Fyle QBO API in under 5 minutes'
 ---
 
-## Get started in three steps
+Get your local development environment set up and make your first API call to the Fyle QuickBooks Online integration API.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+Before you begin, ensure you have the following installed:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+- **Docker Desktop** - [Download for Mac](https://www.docker.com/products/docker-desktop) or install for your Linux distribution
+- **Git** - For cloning the repository and managing submodules
+- **Fyle Account** - Sign up at [Fyle](https://www.fylehq.com) to get API credentials
+- **QuickBooks Online Account** - For QBO OAuth credentials
 
-### Step 2: Deploy your changes
+## Installation
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+<Steps>
+  <Step title="Clone the Repository">
+    Clone the Fyle QBO API repository to your local machine:
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    ```bash
+    git clone https://github.com/fylein/fyle-qbo-api.git
+    cd fyle-qbo-api
+    ```
+  </Step>
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Initialize Submodules">
+    The project uses a submodule for shared integrations code. Initialize it:
 
-### Step 3: Go live
+    ```bash
+    git submodule init
+    git submodule update
+    ```
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    <Note>
+      The `fyle_integrations_imports` submodule contains shared database migrations and utilities used across Fyle integrations.
+    </Note>
+  </Step>
 
-## Next steps
+  <Step title="Configure Docker Compose">
+    Copy the template file and configure your environment:
 
-Now that you have your docs running, explore these key features:
+    ```bash
+    cp docker-compose.yml.template docker-compose.yml
+    ```
 
-<CardGroup cols={2}>
+    Open `docker-compose.yml` and update the environment variables with your credentials:
 
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
+    ```yaml
+    environment:
+      SECRET_KEY: thisisthedjangosecretkey
+      ALLOWED_HOSTS: "*"
+      DEBUG: "False"
+      API_URL: http://localhost:8000/api
+      DATABASE_URL: postgres://postgres:postgres@db:5432/qbo_db
+      FYLE_BASE_URL: https://app.fylehq.com
+      FYLE_CLIENT_ID: your_fyle_client_id
+      FYLE_CLIENT_SECRET: your_fyle_client_secret
+      FYLE_TOKEN_URI: https://app.fylehq.com/api/oauth/token
+      QBO_CLIENT_ID: your_qbo_client_id
+      QBO_CLIENT_SECRET: your_qbo_client_secret
+      QBO_REDIRECT_URI: http://localhost:8000/api/workspaces/qbo/callback
+      QBO_TOKEN_URI: https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer
+      QBO_ENVIRONMENT: sandbox
+    ```
 
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
+    <Warning>
+      Never commit your `docker-compose.yml` file with real credentials to version control. The `.gitignore` is configured to exclude it.
+    </Warning>
+  </Step>
 
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
+  <Step title="Build Docker Images">
+    Build the API and qcluster (task queue) services:
 
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
+    ```bash
+    docker-compose build api qcluster
+    ```
 
-</CardGroup>
+    This will:
+    - Pull the Python 3.10 base image
+    - Install all dependencies from `requirements.txt`
+    - Copy your source code into the container
+    - Run linting checks with `flake8`
+  </Step>
+
+  <Step title="Start the Services">
+    Launch the database, API server, and task queue:
+
+    ```bash
+    docker-compose up -d db api qcluster
+    ```
+
+    The services will start in the background:
+    - **db** - PostgreSQL database on default port
+    - **api** - Django REST API on `http://localhost:8000`
+    - **qcluster** - Django Q task queue for async operations
+  </Step>
+
+  <Step title="Verify Installation">
+    Check that all services are running:
+
+    ```bash
+    docker-compose ps
+    ```
+
+    You should see three services with status "Up". View the API logs:
+
+    ```bash
+    docker-compose logs -f api
+    ```
+
+    Look for messages indicating successful migrations and the server running on port 8000.
+  </Step>
+</Steps>
+
+## Authentication
+
+The Fyle QBO API uses JWT-based authentication powered by `fyle-rest-auth`. All API requests require a valid Bearer token.
+
+### Get an Access Token
+
+To obtain an access token, authenticate with the Fyle OAuth API:
+
+```bash
+curl -X POST https://app.fylehq.com/api/oauth/token \
+  -H "Content-Type: application/json" \
+  -d '{
+    "client_id": "your_fyle_client_id",
+    "client_secret": "your_fyle_client_secret",
+    "grant_type": "client_credentials"
+  }'
+```
+
+The response will contain an `access_token`:
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "token_type": "Bearer",
+  "expires_in": 3600
+}
+```
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  Access tokens expire after a certain period. Implement token refresh logic in your production application.
 </Note>
+
+### Using the Token
+
+Include the access token in the Authorization header for all API requests:
+
+```bash
+curl -X GET http://localhost:8000/api/workspaces/ \
+  -H "Authorization: Bearer your_access_token"
+```
+
+## Your First API Call
+
+Now that your environment is set up and you have an access token, let's make your first API call.
+
+<CodeGroup>
+```bash cURL
+# Create a new workspace
+curl -X POST http://localhost:8000/api/workspaces/ \
+  -H "Authorization: Bearer your_access_token" \
+  -H "Content-Type: application/json"
+```
+
+```python Python
+import requests
+
+# Your access token from the authentication step
+access_token = "your_access_token"
+
+# Create a new workspace
+url = "http://localhost:8000/api/workspaces/"
+headers = {
+    "Authorization": f"Bearer {access_token}",
+    "Content-Type": "application/json"
+}
+
+response = requests.post(url, headers=headers)
+workspace = response.json()
+
+print(f"Created workspace: {workspace['id']}")
+print(f"Organization: {workspace['name']}")
+```
+
+```javascript JavaScript
+// Using fetch API
+const accessToken = "your_access_token";
+
+// Create a new workspace
+fetch("http://localhost:8000/api/workspaces/", {
+  method: "POST",
+  headers: {
+    "Authorization": `Bearer ${accessToken}`,
+    "Content-Type": "application/json"
+  }
+})
+  .then(response => response.json())
+  .then(workspace => {
+    console.log(`Created workspace: ${workspace.id}`);
+    console.log(`Organization: ${workspace.name}`);
+  });
+```
+</CodeGroup>
+
+### Expected Response
+
+A successful workspace creation returns:
+
+```json
+{
+  "id": 1,
+  "name": "Acme Corporation",
+  "fyle_org_id": "orZu2yrz7zdy",
+  "currency": "USD",
+  "created_at": "2024-03-04T10:30:00Z",
+  "updated_at": "2024-03-04T10:30:00Z",
+  "onboarding_state": "CONNECTION"
+}
+```
+
+## Check API Health
+
+Verify that the API is responding correctly:
+
+<CodeGroup>
+```bash cURL
+curl http://localhost:8000/api/workspaces/ready/
+```
+
+```python Python
+import requests
+
+response = requests.get("http://localhost:8000/api/workspaces/ready/")
+print(response.json())
+```
+</CodeGroup>
+
+Expected response:
+
+```json
+{
+  "message": "Ready"
+}
+```
+
+## Connect to QuickBooks Online
+
+Once you have a workspace, connect it to QuickBooks Online:
+
+<Steps>
+  <Step title="Get Authorization Code">
+    Direct your users to the QuickBooks OAuth flow to obtain an authorization code. See the [QuickBooks OAuth documentation](https://developer.intuit.com/app/developer/qbo/docs/develop/authentication-and-authorization/oauth-2.0) for details.
+  </Step>
+
+  <Step title="Exchange Code for Tokens">
+    Send the authorization code to connect QBO:
+
+    ```bash
+    curl -X POST http://localhost:8000/api/workspaces/1/connect_qbo/authorization_code/ \
+      -H "Authorization: Bearer your_access_token" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "code": "qbo_authorization_code",
+        "realm_id": "123456789"
+      }'
+    ```
+  </Step>
+
+  <Step title="Verify Connection">
+    Check the connection status:
+
+    ```bash
+    curl http://localhost:8000/api/workspaces/1/token_health/ \
+      -H "Authorization: Bearer your_access_token"
+    ```
+
+    Success response:
+    ```json
+    {
+      "message": "Quickbooks Online connection is active"
+    }
+    ```
+  </Step>
+</Steps>
+
+## Development Workflow
+
+### Viewing Logs
+
+Monitor logs in real-time for debugging:
+
+```bash
+# API logs
+docker-compose logs -f api
+
+# Task queue logs
+docker-compose logs -f qcluster
+
+# Database logs
+docker-compose logs -f db
+```
+
+### Running Commands
+
+Execute Django management commands inside the container:
+
+```bash
+docker-compose exec api python manage.py migrate
+docker-compose exec api python manage.py createsuperuser
+docker-compose exec api python manage.py shell
+```
+
+### Database Access
+
+Connect to the PostgreSQL database:
+
+```bash
+docker-compose run -e PGPASSWORD=postgres db psql -h db -U postgres qbo_db
+```
+
+### Restarting Services
+
+After code changes, restart the services:
+
+```bash
+# Restart API
+docker-compose restart api
+
+# Restart task queue
+docker-compose restart qcluster
+
+# Restart all services
+docker-compose restart
+```
+
+### Auto-restart QCluster
+
+For active development, auto-restart qcluster on code changes:
+
+```bash
+pip install -r requirements.dev.txt
+python q_cluster_watcher.py
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="API Reference" icon="book" href="/api/overview">
+    Explore all available endpoints and their parameters
+  </Card>
+  <Card title="Workspaces" icon="briefcase" href="/api/workspaces/workspaces">
+    Learn about workspace management and configuration
+  </Card>
+  <Card title="Export Settings" icon="gear" href="/api/workspaces/export-settings">
+    Configure how expenses are exported to QuickBooks Online
+  </Card>
+  <Card title="Mappings" icon="map" href="/api/mappings/general-mappings">
+    Map Fyle categories and projects to QBO accounts
+  </Card>
+</CardGroup>
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="Port 8000 already in use">
+    If port 8000 is already in use, modify the port mapping in `docker-compose.yml`:
+    
+    ```yaml
+    ports:
+      - 8080:8000  # Use 8080 instead
+    ```
+  </Accordion>
+
+  <Accordion title="Database connection errors">
+    Ensure the database service is fully started before the API:
+    
+    ```bash
+    docker-compose up -d db
+    sleep 5
+    docker-compose up -d api qcluster
+    ```
+  </Accordion>
+
+  <Accordion title="Authentication failures">
+    Verify your Fyle credentials are correct and that your access token hasn't expired. Tokens typically expire after 1 hour.
+  </Accordion>
+
+  <Accordion title="QBO connection expired">
+    QuickBooks Online refresh tokens can expire. Disconnect and reconnect the QBO account:
+    
+    ```bash
+    curl -X POST http://localhost:8000/api/workspaces/1/credentials/qbo/disconnect/ \
+      -H "Authorization: Bearer your_access_token"
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Need Help?
+
+- **GitHub Issues** - [Report bugs or request features](https://github.com/fylein/fyle-qbo-api/issues)
+- **Documentation** - Continue reading the API reference
+- **Fyle Support** - Contact your Fyle account manager

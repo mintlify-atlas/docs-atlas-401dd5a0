@@ -1,0 +1,240 @@
+---
+title: Environment Variables
+description: Complete guide to configuring environment variables for Fyle QBO API
+---
+
+## Overview
+
+The Fyle QBO API requires various environment variables to be configured in your `docker-compose.yml` file. These variables control Django settings, database connections, and integrations with Fyle and QuickBooks Online.
+
+## Required Environment Variables
+
+### Django Configuration
+
+<ParamField path="SECRET_KEY" type="string" required>
+  Django secret key for cryptographic signing. Keep this secret in production.
+  
+  **Example**: `thisisthedjangosecretkey`
+</ParamField>
+
+<ParamField path="ALLOWED_HOSTS" type="string" required>
+  Comma-separated list of hostnames that can serve the application.
+  
+  **Example**: `*` (allows all hosts - use specific domains in production)
+</ParamField>
+
+<ParamField path="DEBUG" type="string" required>
+  Enable or disable Django debug mode.
+  
+  **Options**: `True` or `False`
+  
+  **Example**: `False`
+</ParamField>
+
+<ParamField path="API_URL" type="string" required>
+  The base URL for the API.
+  
+  **Example**: `http://localhost:8000/api`
+</ParamField>
+
+### Database Configuration
+
+<ParamField path="DATABASE_URL" type="string" required>
+  PostgreSQL database connection string.
+  
+  **Format**: `postgres://username:password@host:port/database`
+  
+  **Example**: `postgres://postgres:postgres@db:5432/qbo_db`
+</ParamField>
+
+### Fyle Integration Settings
+
+<ParamField path="FYLE_BASE_URL" type="string" required>
+  Base URL for the Fyle API.
+</ParamField>
+
+<ParamField path="FYLE_CLIENT_ID" type="string" required>
+  OAuth client ID for Fyle integration.
+</ParamField>
+
+<ParamField path="FYLE_CLIENT_SECRET" type="string" required>
+  OAuth client secret for Fyle integration.
+</ParamField>
+
+<ParamField path="FYLE_TOKEN_URI" type="string" required>
+  OAuth token URI for Fyle authentication.
+</ParamField>
+
+<ParamField path="FYLE_APP_URL" type="string" optional>
+  Fyle expense application URL (mapped to `FYLE_EXPENSE_URL` in settings).
+</ParamField>
+
+### QuickBooks Online Integration Settings
+
+<ParamField path="QBO_CLIENT_ID" type="string" required>
+  OAuth client ID for QuickBooks Online integration.
+</ParamField>
+
+<ParamField path="QBO_CLIENT_SECRET" type="string" required>
+  OAuth client secret for QuickBooks Online integration.
+</ParamField>
+
+<ParamField path="QBO_REDIRECT_URI" type="string" required>
+  OAuth redirect URI for QuickBooks Online authentication callback.
+</ParamField>
+
+<ParamField path="QBO_TOKEN_URI" type="string" required>
+  OAuth token URI for QuickBooks Online authentication.
+</ParamField>
+
+<ParamField path="QBO_ENVIRONMENT" type="string" required>
+  QuickBooks Online environment.
+  
+  **Options**: `sandbox` or `production`
+</ParamField>
+
+<ParamField path="QBO_WEBHOOK_TOKEN" type="string" optional>
+  Token for authenticating QuickBooks Online webhooks.
+</ParamField>
+
+<ParamField path="ENCRYPTION_KEY" type="string" optional>
+  Encryption key for sensitive data storage.
+</ParamField>
+
+## Optional Environment Variables
+
+### Application URLs
+
+<ParamField path="QBO_INTEGRATION_APP_URL" type="string" optional>
+  URL for the QuickBooks Online integration application frontend.
+</ParamField>
+
+<ParamField path="QBO_APP_URL" type="string" optional>
+  QuickBooks Online application URL.
+</ParamField>
+
+<ParamField path="INTEGRATIONS_APP_URL" type="string" optional>
+  General integrations application URL.
+</ParamField>
+
+<ParamField path="INTEGRATIONS_SETTINGS_API" type="string" optional>
+  API endpoint for integration settings.
+</ParamField>
+
+### Branding
+
+<ParamField path="BRAND_ID" type="string" optional>
+  Brand identifier for white-labeling.
+</ParamField>
+
+<ParamField path="IS_REBRANDED" type="string" optional>
+  Flag indicating if the application is rebranded.
+  
+  **Options**: `True` or `False`
+</ParamField>
+
+### Service Configuration
+
+<ParamField path="SERVICE_NAME" type="string" optional>
+  Name of the service for logging purposes.
+</ParamField>
+
+<ParamField path="NO_WORKERS" type="number" optional>
+  Number of workers for the application.
+  
+  **Example**: `1`
+</ParamField>
+
+<ParamField path="DJANGO_Q_RECYCLE" type="number" optional>
+  Number of tasks a Django Q worker processes before recycling.
+  
+  **Default**: `50`
+</ParamField>
+
+### Email Configuration
+
+<ParamField path="SENDGRID_KEY" type="string" optional>
+  SendGrid API key for email sending (mapped to `SENDGRID_API_KEY` in settings).
+</ParamField>
+
+<ParamField path="SENDGRID_EMAIL" type="string" optional>
+  From email address for SendGrid.
+</ParamField>
+
+### Testing
+
+<ParamField path="E2E_TESTS_CLIENT_SECRET" type="string" optional>
+  Client secret for end-to-end tests.
+</ParamField>
+
+<ParamField path="E2E_TESTS_REALM_ID" type="string" optional>
+  QuickBooks realm ID for end-to-end tests.
+</ParamField>
+
+<ParamField path="FYLE_REFRESH_TOKEN" type="string" optional>
+  Refresh token for Fyle API testing.
+</ParamField>
+
+## Example Configuration
+
+Here's a complete example of environment variables in `docker-compose.yml`:
+
+```yaml
+environment:
+  SECRET_KEY: thisisthedjangosecretkey
+  ALLOWED_HOSTS: "*"
+  DEBUG: "False"
+  NO_WORKERS: 1
+  API_URL: http://localhost:8000/api
+  DATABASE_URL: postgres://postgres:postgres@db:5432/qbo_db
+  FYLE_BASE_URL: https://api.fyle.tech
+  FYLE_CLIENT_ID: your_fyle_client_id
+  FYLE_CLIENT_SECRET: your_fyle_client_secret
+  FYLE_TOKEN_URI: https://accounts.fyle.tech/oauth/token
+  QBO_CLIENT_ID: your_qbo_client_id
+  QBO_CLIENT_SECRET: your_qbo_client_secret
+  QBO_REDIRECT_URI: http://localhost:8000/api/auth/callback
+  QBO_TOKEN_URI: https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer
+  QBO_ENVIRONMENT: sandbox
+```
+
+<Warning>
+Replace placeholder values with your actual credentials. Never commit real credentials to version control.
+</Warning>
+
+## Configuration Notes
+
+- Both `api` and `qcluster` services in docker-compose require the same environment variables
+- The database connection uses the service name `db` as the hostname (Docker networking)
+- All boolean values should be strings (`"True"` or `"False"`)
+- URLs should not have trailing slashes unless specifically required
+
+## Security Best Practices
+
+<AccordionGroup>
+  <Accordion title="Use Strong Secret Keys">
+    Generate a strong, random secret key for production. Never use the default example key.
+    
+    ```bash
+    python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'
+    ```
+  </Accordion>
+  
+  <Accordion title="Restrict ALLOWED_HOSTS">
+    In production, specify exact domains instead of using `*`:
+    
+    ```yaml
+    ALLOWED_HOSTS: "api.yourdomain.com,yourdomain.com"
+    ```
+  </Accordion>
+  
+  <Accordion title="Disable DEBUG in Production">
+    Always set `DEBUG: "False"` in production environments to avoid exposing sensitive information.
+  </Accordion>
+  
+  <Accordion title="Use Environment-Specific Files">
+    Consider using separate docker-compose files for different environments:
+    - `docker-compose.dev.yml`
+    - `docker-compose.prod.yml`
+  </Accordion>
+</AccordionGroup>

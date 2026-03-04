@@ -1,0 +1,176 @@
+---
+title: "Get Destination Attributes"
+api: "GET /api/workspaces/{workspace_id}/qbo/destination_attributes/"
+description: "Retrieve destination attributes from QuickBooks Online including accounts, classes, departments, customers, and more"
+---
+
+This endpoint retrieves all destination attributes from QuickBooks Online that have been synced to the Fyle integration. Destination attributes include chart of accounts, classes, departments, customers, tax codes, and other QuickBooks Online entities used for expense mapping.
+
+## Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The unique identifier of the workspace
+</ParamField>
+
+## Query Parameters
+
+<ParamField query="attribute_type" type="string">
+  Filter by a specific attribute type
+  - `ACCOUNT` - Chart of Accounts
+  - `CLASS` - Classes
+  - `DEPARTMENT` - Departments
+  - `CUSTOMER` - Customers/Projects
+  - `VENDOR` - Vendors
+  - `EMPLOYEE` - Employees
+  - `TAX_CODE` - Tax Codes
+  - `BANK_ACCOUNT` - Bank Accounts
+  - `CREDIT_CARD_ACCOUNT` - Credit Card Accounts
+  - `ACCOUNTS_PAYABLE` - Accounts Payable
+</ParamField>
+
+<ParamField query="attribute_type__in" type="string">
+  Filter by multiple attribute types (comma-separated). Example: `ACCOUNT,CLASS,DEPARTMENT`
+</ParamField>
+
+<ParamField query="display_name" type="string">
+  Filter by exact display name
+</ParamField>
+
+<ParamField query="display_name__in" type="string">
+  Filter by multiple display names (comma-separated)
+</ParamField>
+
+<ParamField query="active" type="boolean">
+  Filter by active status. Set to `true` to retrieve only active attributes
+</ParamField>
+
+<ParamField query="ordering" type="string">
+  Sort results by field. Use `value` to sort by name. Prefix with `-` for descending order
+</ParamField>
+
+## Response
+
+Returns a non-paginated list of destination attributes from QuickBooks Online.
+
+<ResponseField name="results" type="array">
+  Array of destination attribute objects
+  <Expandable title="Destination Attribute Object">
+    <ResponseField name="id" type="integer">
+      Unique identifier for the destination attribute
+    </ResponseField>
+    <ResponseField name="attribute_type" type="string">
+      Type of QuickBooks Online entity
+    </ResponseField>
+    <ResponseField name="display_name" type="string">
+      Human-readable name for the attribute type
+    </ResponseField>
+    <ResponseField name="value" type="string">
+      Name/value of the QuickBooks Online entity
+    </ResponseField>
+    <ResponseField name="destination_id" type="string">
+      QuickBooks Online entity ID
+    </ResponseField>
+    <ResponseField name="active" type="boolean">
+      Whether the entity is active in QuickBooks Online
+    </ResponseField>
+    <ResponseField name="detail" type="object">
+      Additional details from QuickBooks Online (varies by entity type)
+    </ResponseField>
+    <ResponseField name="created_at" type="string">
+      Timestamp when the attribute was first synced
+    </ResponseField>
+    <ResponseField name="updated_at" type="string">
+      Timestamp when the attribute was last updated
+    </ResponseField>
+    <ResponseField name="workspace" type="integer">
+      Workspace ID this attribute belongs to
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+```bash cURL
+curl -X GET \
+  'https://api.fylehq.com/api/workspaces/123/qbo/destination_attributes/?attribute_type__in=ACCOUNT,CLASS&active=true' \
+  -H 'Authorization: Bearer YOUR_ACCESS_TOKEN'
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/workspaces/123/qbo/destination_attributes/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN"
+}
+params = {
+    "attribute_type__in": "ACCOUNT,CLASS",
+    "active": True
+}
+
+response = requests.get(url, headers=headers, params=params)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 - Success
+[
+  {
+    "id": 1001,
+    "attribute_type": "ACCOUNT",
+    "display_name": "Account",
+    "value": "Meals and Entertainment",
+    "destination_id": "78",
+    "active": true,
+    "detail": {
+      "account_type": "Expense",
+      "account_sub_type": "Entertainment",
+      "fully_qualified_name": "Meals and Entertainment"
+    },
+    "created_at": "2024-01-10T08:30:00Z",
+    "updated_at": "2024-03-01T10:15:00Z",
+    "workspace": 123
+  },
+  {
+    "id": 1002,
+    "attribute_type": "CLASS",
+    "display_name": "Class",
+    "value": "Engineering",
+    "destination_id": "12",
+    "active": true,
+    "detail": {
+      "fully_qualified_name": "Engineering",
+      "sub_class": false
+    },
+    "created_at": "2024-01-10T08:30:00Z",
+    "updated_at": "2024-02-15T14:20:00Z",
+    "workspace": 123
+  },
+  {
+    "id": 1003,
+    "attribute_type": "DEPARTMENT",
+    "display_name": "Department",
+    "value": "Sales",
+    "destination_id": "5",
+    "active": true,
+    "detail": {
+      "fully_qualified_name": "Sales",
+      "sub_department": false
+    },
+    "created_at": "2024-01-10T08:30:00Z",
+    "updated_at": "2024-02-20T11:45:00Z",
+    "workspace": 123
+  }
+]
+```
+</ResponseExample>
+
+## Usage Notes
+
+- This endpoint returns all destination attributes without pagination
+- Use `attribute_type__in` to retrieve multiple types in a single request
+- Destination attributes are automatically synced when you run the sync dimensions or refresh dimensions endpoints
+- The `destination_id` field is required when creating mappings between Fyle and QuickBooks Online
+- Different attribute types will have different fields in the `detail` object based on QuickBooks Online's entity structure
+- For accounts, the `detail` object includes `account_type` and `account_sub_type` which are useful for filtering expense accounts
+- This is a read-only endpoint - attributes are synced from QuickBooks Online and cannot be modified through this API

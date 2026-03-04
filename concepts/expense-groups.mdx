@@ -1,0 +1,406 @@
+---
+title: Expense Groups
+description: Expense grouping logic, export states, and how expenses are organized for QuickBooks Online export
+---
+
+## Overview
+
+Expense Groups are the core unit of export in the Fyle QBO integration. Individual Fyle expenses are grouped together based on configurable rules, and each group is exported as a single QuickBooks Online transaction (Bill, Expense, Journal Entry, etc.).
+
+## Expense Model
+
+The `Expense` model represents individual expense line items from Fyle:
+
+```python
+class Expense(models.Model):
+    # Identifiers
+    expense_id = models.CharField(max_length=255, unique=True)
+    expense_number = models.CharField(max_length=255)
+    claim_number = models.CharField(max_length=255, null=True)
+    report_id = models.CharField(max_length=255)
+    settlement_id = models.CharField(max_length=255, null=True)
+    
+    # Employee Information
+    employee_email = models.EmailField(max_length=255)
+    employee_name = models.CharField(max_length=255, null=True)
+    
+    # Categorization
+    category = models.CharField(max_length=255, null=True)
+    sub_category = models.CharField(max_length=255, null=True)
+    project = models.CharField(max_length=255, null=True)
+    cost_center = models.CharField(max_length=255, null=True)
+    vendor = models.CharField(max_length=255, null=True)
+    
+    # Amounts and Currency
+    amount = models.FloatField()
+    currency = models.CharField(max_length=5)
+    foreign_amount = models.FloatField(null=True)
+    foreign_currency = models.CharField(max_length=15, null=True)
+    tax_amount = models.FloatField(null=True)
+    tax_group_id = models.CharField(max_length=255, null=True)
+    
+    # Classification
+    fund_source = models.CharField(max_length=255)  # 'PERSONAL' or 'CCC'
+    reimbursable = models.BooleanField(default=False)
+    billable = models.BooleanField(null=True)
+    
+    # State and Export
+    state = models.CharField(max_length=255)
+    exported = models.BooleanField(default=False)
+    previous_export_state = models.CharField(max_length=255, null=True)
+    is_skipped = models.BooleanField(default=False)
+    accounting_export_summary = models.JSONField(default=dict)
+    
+    # Dates
+    spent_at = models.DateTimeField(null=True)
+    approved_at = models.DateTimeField(null=True)
+    verified_at = models.DateTimeField(null=True)
+    posted_at = models.DateTimeField(null=True)
+    is_posted_at_null = models.BooleanField(default=False)
+    
+    # Corporate Card
+    corporate_card_id = models.CharField(max_length=255, null=True)
+    masked_corporate_card_number = models.CharField(max_length=255, null=True)
+    bank_transaction_id = models.CharField(max_length=255, null=True)
+    
+    # Payment Status
+    paid_on_qbo = models.BooleanField(default=False)
+    paid_on_fyle = models.BooleanField(default=False)
+    payment_number = models.CharField(max_length=55, null=True)
+    
+    # Metadata
+    purpose = models.TextField(null=True)
+    file_ids = models.ArrayField(base_field=models.CharField(max_length=255), null=True)
+    custom_properties = models.JSONField(null=True)
+    imported_from = models.CharField(choices=IMPORTED_FROM_CHOICES, max_length=255, null=True)
+    
+    # Relationships
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    org_id = models.CharField(max_length=255, null=True)
+```
+
+### Fund Source
+
+- **PERSONAL**: Reimbursable expenses paid by employee
+- **CCC**: Corporate Credit Card expenses (non-reimbursable)
+
+### Expense States
+
+Expenses progress through various states in Fyle:
+
+- **DRAFT**: Created but not submitted
+- **APPROVER_PENDING**: Awaiting approval
+- **APPROVED**: Approved and ready for export
+- **PAYMENT_PROCESSING**: Being processed for payment
+- **PAID**: Payment completed
+
+## ExpenseGroup Model
+
+Groups related expenses together for export:
+
+```python
+class ExpenseGroup(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    fund_source = models.CharField(max_length=255)  # 'PERSONAL' or 'CCC'
+    expenses = models.ManyToManyField(Expense)
+    description = models.JSONField(max_length=255, null=True)
+    response_logs = models.JSONField(null=True)
+    employee_name = models.CharField(max_length=100, null=True)
+    export_url = models.CharField(max_length=255, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    exported_at = models.DateTimeField(null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+```
+
+### Description Field
+
+The `description` JSONField stores grouping metadata:
+
+```json
+{
+  "employee_email": "john@example.com",
+  "report_id": "rpViBmuYmkyq",
+  "claim_number": "C/2024/01/R/1",
+  "fund_source": "PERSONAL",
+  "spent_at": "2024-01-15",
+  "approved_at": "2024-01-16"
+}
+```
+
+## Expense Group Settings
+
+Configures how expenses are grouped:
+
+```python
+class ExpenseGroupSettings(models.Model):
+    workspace = models.OneToOneField(
+        Workspace,
+        on_delete=models.PROTECT,
+        related_name='expense_group_settings'
+    )
+    
+    # Grouping Fields
+    reimbursable_expense_group_fields = models.ArrayField(
+        base_field=models.CharField(max_length=100),
+        default=get_default_expense_group_fields
+        # Default: ['employee_email', 'report_id', 'claim_number', 'fund_source']
+    )
+    
+    corporate_credit_card_expense_group_fields = models.ArrayField(
+        base_field=models.CharField(max_length=100),
+        default=get_default_expense_group_fields
+    )
+    
+    # Export State
+    expense_state = models.CharField(
+        max_length=100,
+        default='PAYMENT_PROCESSING'
+    )
+    
+    ccc_expense_state = models.CharField(
+        max_length=100,
+        default='PAID',
+        choices=CCC_EXPENSE_STATE  # 'APPROVED', 'PAID', 'PAYMENT_PROCESSING'
+    )
+    
+    # Export Date Type
+    reimbursable_export_date_type = models.CharField(
+        max_length=100,
+        default='current_date'
+        # Options: 'current_date', 'approved_at', 'spent_at', 'verified_at', 'last_spent_at', 'posted_at'
+    )
+    
+    ccc_export_date_type = models.CharField(
+        max_length=100,
+        default='current_date'
+    )
+    
+    # Split Expenses
+    split_expense_grouping = models.CharField(
+        max_length=100,
+        default='MULTIPLE_LINE_ITEM',
+        choices=SPLIT_EXPENSE_GROUPING  # 'SINGLE_LINE_ITEM' or 'MULTIPLE_LINE_ITEM'
+    )
+    
+    # Card Credits
+    import_card_credits = models.BooleanField(default=False)
+```
+
+### Grouping Field Options
+
+```python
+ALLOWED_FIELDS = [
+    'employee_email',
+    'report_id',
+    'claim_number',
+    'settlement_id',
+    'fund_source',
+    'vendor',
+    'category',
+    'project',
+    'cost_center',
+    'verified_at',
+    'approved_at',
+    'spent_at',
+    'expense_id',
+    'posted_at',
+    'bank_transaction_id'
+]
+```
+
+### Common Grouping Strategies
+
+**By Report** (most common):
+```python
+group_fields = ['employee_email', 'report_id', 'claim_number', 'fund_source']
+# All expenses from the same report are grouped together
+```
+
+**By Expense** (individual export):
+```python
+group_fields = ['employee_email', 'expense_id', 'fund_source']
+# Each expense is exported separately
+```
+
+**By Category**:
+```python
+group_fields = ['employee_email', 'category', 'fund_source', 'spent_at']
+# Group expenses by category and date
+```
+
+## Expense Grouping Logic
+
+The `create_expense_groups_by_report_id_fund_source` method creates expense groups:
+
+```python
+@staticmethod
+def create_expense_groups_by_report_id_fund_source(
+    expense_objects: List[Expense],
+    workspace_id: int
+):
+    # Get grouping settings
+    expense_group_settings = ExpenseGroupSettings.objects.get(
+        workspace_id=workspace_id
+    )
+    
+    # Separate by fund source
+    reimbursable_expenses = filter(
+        lambda e: e.fund_source == "PERSONAL",
+        expense_objects
+    )
+    ccc_expenses = filter(
+        lambda e: e.fund_source == "CCC",
+        expense_objects
+    )
+    
+    # Group reimbursable expenses
+    reimbursable_groups = _group_expenses(
+        reimbursable_expenses,
+        expense_group_settings.reimbursable_expense_group_fields,
+        workspace_id
+    )
+    
+    # Group CCC expenses
+    ccc_groups = _group_expenses(
+        ccc_expenses,
+        expense_group_settings.corporate_credit_card_expense_group_fields,
+        workspace_id
+    )
+    
+    # Filter and create expense group objects
+    # ...
+```
+
+### Filtering Logic
+
+Expenses are filtered based on export type:
+
+**For Bills and Expenses**:
+- Skip expenses with negative amounts (unless all are negative)
+- Skip groups with total amount less than or equal to 0
+
+**For Debit Card Expenses**:
+- Skip negative expenses within positive groups
+- Allow all-negative groups (refunds)
+
+**For Journal Entries**:
+- Allow negative amounts (can have debit/credit lines)
+
+## Export States and Task Logs
+
+Each expense group export is tracked:
+
+```python
+class TaskLog(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    type = models.CharField(max_length=50)
+    # Types: 'CREATING_BILL', 'CREATING_EXPENSE', 'CREATING_CHECK',
+    #        'CREATING_JOURNAL_ENTRY', 'CREATING_CREDIT_CARD_PURCHASE'
+    
+    expense_group = models.ForeignKey(ExpenseGroup, on_delete=models.PROTECT)
+    
+    # QBO Entity References
+    bill = models.ForeignKey(Bill, on_delete=models.PROTECT, null=True)
+    cheque = models.ForeignKey(Cheque, on_delete=models.PROTECT, null=True)
+    journal_entry = models.ForeignKey(JournalEntry, on_delete=models.PROTECT, null=True)
+    credit_card_purchase = models.ForeignKey(CreditCardPurchase, on_delete=models.PROTECT, null=True)
+    qbo_expense = models.ForeignKey(QBOExpense, on_delete=models.PROTECT, null=True)
+    
+    status = models.CharField(max_length=255)
+    # Status: 'IN_PROGRESS', 'COMPLETE', 'FAILED', 'FATAL'
+    
+    detail = models.JSONField(null=True)
+    quickbooks_errors = models.JSONField(null=True)
+    task_id = models.CharField(max_length=255, null=True)
+    triggered_by = models.CharField(max_length=255, choices=IMPORTED_FROM_CHOICES, null=True)
+```
+
+### Export Flow
+
+1. **Create ExpenseGroup** from matching expenses
+2. **Create TaskLog** with status `IN_PROGRESS`
+3. **Queue Django Q task** for async export
+4. **Create QBO entity** (Bill, Expense, etc.)
+5. **Update TaskLog** status to `COMPLETE` or `FAILED`
+6. **Update Expense.exported** flag
+7. **Store export_url** for tracking in QBO
+
+## Split Expense Grouping
+
+For Credit Card Purchases with split expenses:
+
+### Multiple Line Item (Default)
+```python
+split_expense_grouping = 'MULTIPLE_LINE_ITEM'
+```
+- Groups by `bank_transaction_id` when present
+- Creates one Credit Card Purchase per bank transaction
+- Each split expense becomes a separate line item
+
+### Single Line Item
+```python
+split_expense_grouping = 'SINGLE_LINE_ITEM'
+```
+- Each split expense exported separately
+- Uses `expense_id` for grouping
+
+## Expense Filters
+
+Workspace-level filters for which expenses to export:
+
+```python
+class ExpenseFilter(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    condition = models.CharField(max_length=255)  # Field name
+    operator = models.CharField(
+        max_length=255,
+        choices=EXPENSE_FILTER_OPERATOR
+        # 'isnull', 'in', 'iexact', 'icontains', 'lt', 'lte', 'not_in'
+    )
+    values = models.ArrayField(
+        base_field=models.CharField(max_length=255),
+        null=True
+    )
+    rank = models.IntegerField(choices=EXPENSE_FILTER_RANK)  # 1 or 2
+    join_by = models.CharField(
+        max_length=3,
+        choices=EXPENSE_FILTER_JOIN_BY  # 'AND' or 'OR'
+    )
+    is_custom = models.BooleanField(default=False)
+    custom_field_type = models.CharField(
+        max_length=255,
+        choices=EXPENSE_FILTER_CUSTOM_FIELD_TYPE,
+        null=True
+    )
+```
+
+### Example Filters
+
+**Export only expenses from specific projects**:
+```python
+ExpenseFilter.objects.create(
+    workspace_id=1,
+    condition='project',
+    operator='in',
+    values=['Project A', 'Project B'],
+    rank=1
+)
+```
+
+**Exclude expenses below $10**:
+```python
+ExpenseFilter.objects.create(
+    workspace_id=1,
+    condition='amount',
+    operator='lt',
+    values=['10'],
+    rank=1,
+    join_by='AND'
+)
+```
+
+## Related Documentation
+
+- [Workspaces](/concepts/workspaces) - Workspace settings and configuration
+- [Mappings](/concepts/mappings) - How expenses map to QBO fields
+- [Architecture](/concepts/architecture) - Django Q task processing

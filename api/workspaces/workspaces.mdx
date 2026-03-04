@@ -1,0 +1,278 @@
+---
+title: Workspaces
+description: Manage Fyle QBO workspaces and credentials
+---
+
+## Overview
+
+Workspaces represent connections between Fyle organizations and QuickBooks Online companies. These endpoints allow you to create, retrieve, and manage workspace configurations.
+
+## Create Workspace
+
+Create or update a workspace for the authenticated user.
+
+<CodeGroup>
+```bash POST /api/workspaces/
+curl -X POST https://api.fylehq.com/qbo/api/workspaces/ \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json"
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token** (Fyle OAuth access token)
+
+### Response
+
+<ResponseField name="id" type="integer" required>
+  Unique workspace identifier
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Name of the workspace
+</ResponseField>
+
+<ResponseField name="fyle_org_id" type="string" required>
+  Fyle organization ID
+</ResponseField>
+
+<ResponseField name="qbo_realm_id" type="string">
+  QuickBooks Online realm/company ID
+</ResponseField>
+
+<ResponseField name="fyle_currency" type="string">
+  Currency code (e.g., "USD")
+</ResponseField>
+
+<ResponseField name="cluster_domain" type="string">
+  Fyle cluster domain
+</ResponseField>
+
+<ResponseField name="app_version" type="string">
+  Application version ("v1" or "v2")
+</ResponseField>
+
+<ResponseField name="onboarding_state" type="string">
+  Current onboarding state: CONNECTION, EXPORT_SETTINGS, IMPORT_SETTINGS, ADVANCED_CONFIGURATION, or COMPLETE
+</ResponseField>
+
+<ResponseField name="last_synced_at" type="datetime">
+  Last expense sync timestamp
+</ResponseField>
+
+<ResponseField name="source_synced_at" type="datetime">
+  Last source dimension sync timestamp
+</ResponseField>
+
+<ResponseField name="destination_synced_at" type="datetime">
+  Last destination dimension sync timestamp
+</ResponseField>
+
+<ResponseExample>
+```json Response
+{
+  "id": 123,
+  "name": "Acme Corp - QuickBooks",
+  "fyle_org_id": "orHVw3ikkCxJ",
+  "qbo_realm_id": "4620816365338408933",
+  "fyle_currency": "USD",
+  "cluster_domain": "https://staging.fyle.tech",
+  "app_version": "v2",
+  "onboarding_state": "CONNECTION",
+  "last_synced_at": "2026-03-01T10:30:00Z",
+  "created_at": "2026-01-15T08:00:00Z",
+  "updated_at": "2026-03-01T10:30:00Z"
+}
+```
+</ResponseExample>
+
+---
+
+## Get Workspaces
+
+Retrieve workspaces for the authenticated user and organization.
+
+<CodeGroup>
+```bash GET /api/workspaces/
+curl -X GET "https://api.fylehq.com/qbo/api/workspaces/?org_id=orHVw3ikkCxJ" \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Query Parameters
+
+<ParamField query="org_id" type="string" required>
+  Fyle organization ID to filter workspaces
+</ParamField>
+
+### Response
+
+Returns an array of workspace objects.
+
+<ResponseExample>
+```json Response
+[
+  {
+    "id": 123,
+    "name": "Acme Corp - QuickBooks",
+    "fyle_org_id": "orHVw3ikkCxJ",
+    "qbo_realm_id": "4620816365338408933",
+    "onboarding_state": "COMPLETE",
+    "app_version": "v2"
+  }
+]
+```
+</ResponseExample>
+
+---
+
+## Get Workspace by ID
+
+Retrieve a specific workspace by its ID.
+
+<CodeGroup>
+```bash GET /api/workspaces/{workspace_id}/
+curl -X GET https://api.fylehq.com/qbo/api/workspaces/123/ \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+---
+
+## Update Workspace
+
+Partially update workspace settings.
+
+<CodeGroup>
+```bash PATCH /api/workspaces/{workspace_id}/
+curl -X PATCH https://api.fylehq.com/qbo/api/workspaces/123/ \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Updated Workspace Name"
+  }'
+```
+</CodeGroup>
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Request Body
+
+Any workspace field can be updated. Common fields:
+
+<ParamField body="name" type="string">
+  Workspace name
+</ParamField>
+
+<ParamField body="onboarding_state" type="string">
+  Onboarding state
+</ParamField>
+
+---
+
+## Check Token Health
+
+Verify QuickBooks Online connection status and token validity.
+
+<CodeGroup>
+```bash GET /api/workspaces/{workspace_id}/token_health/
+curl -X GET https://api.fylehq.com/qbo/api/workspaces/123/token_health/ \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Response
+
+<ResponseField name="message" type="string" required>
+  Connection status message
+</ResponseField>
+
+### Status Codes
+
+- **200**: QuickBooks Online connection is active
+- **400**: Credentials not found, expired, or disconnected
+
+<ResponseExample>
+```json 200 - Success
+{
+  "message": "Quickbooks Online connection is active"
+}
+```
+
+```json 400 - Error
+{
+  "message": "Quickbooks Online connection expired"
+}
+```
+</ResponseExample>
+
+---
+
+## Trigger Export
+
+Trigger manual export of expenses to QuickBooks Online.
+
+<CodeGroup>
+```bash POST /api/workspaces/{workspace_id}/exports/trigger/
+curl -X POST https://api.fylehq.com/qbo/api/workspaces/123/exports/trigger/ \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json"
+```
+</CodeGroup>
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Response
+
+Returns HTTP 200 on success. The export runs asynchronously.
+
+<ResponseExample>
+```json Response
+{}
+```
+</ResponseExample>
+
+---
+
+## Error Codes
+
+<ResponseField name="400" type="error">
+  Bad Request - Invalid parameters or QBO connection issues
+</ResponseField>
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing authentication token
+</ResponseField>
+
+<ResponseField name="404" type="error">
+  Not Found - Workspace does not exist
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Internal Server Error - Server-side error occurred
+</ResponseField>

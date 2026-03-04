@@ -1,0 +1,99 @@
+---
+title: Running Tests
+description: Learn how to run tests for the Fyle QBO API using Docker and pytest
+---
+
+## Prerequisites
+
+Before running tests, you need to modify your Dockerfile and set up environment variables.
+
+### Update Dockerfile
+
+Add this to your Dockerfile before the `# set environment variables` step:
+
+```dockerfile
+# install the requirements from the requirements.txt file via git
+RUN apt-get update && apt-get install git -y --no-install-recommends
+```
+
+### Configure Environment Variables
+
+Add the following environment variables to your `setup.sh` file:
+
+```bash
+export FYLE_BASE_URL=<fyle base url>
+export FYLE_CLIENT_ID=<client_id>
+export FYLE_CLIENT_SECRET=<client_secret>
+export FYLE_REFRESH_TOKEN=<refresh_token>
+export FYLE_TOKEN_URI=<fyle token uri>
+export QBO_CLIENT_ID=<qbo client id>
+export QBO_CLIENT_SECRET=<qbo client secret>
+export QBO_REDIRECT_URI=<qbo redirect uri>
+export QBO_TOKEN_URI=<qbo token uri>
+export QBO_ENVIRONMENT=<qbo environment>
+```
+
+## Running the Test Suite
+
+Execute the following commands in order:
+
+1. **Load environment variables:**
+   ```bash
+   source setup.sh
+   ```
+
+2. **Build the test Docker containers:**
+   ```bash
+   docker-compose -f docker-compose-pipeline.yml build
+   ```
+
+3. **Start the test containers:**
+   ```bash
+   docker-compose -f docker-compose-pipeline.yml up -d
+   ```
+
+4. **Run pytest:**
+   ```bash
+   docker-compose -f docker-compose-pipeline.yml exec api pytest tests/
+   ```
+
+## Test Configuration
+
+The project uses pytest with the following configuration (from `pytest.ini`):
+
+```ini
+[pytest]
+DJANGO_SETTINGS_MODULE = fyle_qbo_api.tests.settings
+python_files = tests.py test_*.py *_tests.py
+addopts = -p no:warnings --strict-markers --no-migrations --reuse-db
+log_cli = 1
+log_cli_level = INFO
+log_cli_format = %(asctime)s [%(levelname)8s] %(name)s: %(message)s (%(filename)s:%(lineno)s)
+log_cli_date_format=%Y-%m-%d %H:%M:%S
+```
+
+Key features:
+- Uses test settings module: `fyle_qbo_api.tests.settings`
+- Runs without migrations using `--no-migrations`
+- Reuses database with `--reuse-db` for faster test runs
+- Displays INFO level logs during test execution
+
+## Troubleshooting
+
+### Token Health Test Failure
+
+If the `test_check_toekn_health()` test fails:
+
+1. Generate new refresh tokens
+2. Place them in the `test_refresh_token.txt` file
+3. Re-run the tests
+
+### Updating Test Fixtures
+
+To update the SQL fixture after making database changes:
+
+```bash
+docker-compose -f docker-compose-pipeline.yml exec api /bin/bash tests/sql_fixtures/migration_fixtures/create_migration.sh
+```
+
+This updates the file: `tests/sql_fixtures/reset_db_fixtures/reset_db.sql`

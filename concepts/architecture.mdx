@@ -1,0 +1,216 @@
+---
+title: Architecture
+description: Overview of the Fyle QBO API architecture, Django REST Framework setup, and application structure
+---
+
+## Overview
+
+The Fyle QBO API is built on **Django REST Framework** and follows a modular architecture with dedicated Django apps for different functional areas. The application uses **Django Q** for asynchronous task processing and includes custom middleware for logging and error handling.
+
+## Technology Stack
+
+- **Framework**: Django 3.x with Django REST Framework
+- **Database**: PostgreSQL (via dj_database_url)
+- **Task Queue**: Django Q cluster for asynchronous processing
+- **Cache**: Database-backed caching with SQLite for cache storage
+- **Authentication**: Fyle JWT Authentication (fyle_rest_auth)
+
+## Application Structure
+
+The application is organized into multiple Django apps, each responsible for specific functionality:
+
+### Core Apps
+
+```
+apps/
+├── workspaces/      # Workspace management and settings
+├── fyle/            # Fyle expense data models
+├── quickbooks_online/  # QBO entities (Bills, Expenses, Journal Entries)
+├── mappings/        # Field mappings between Fyle and QBO
+├── tasks/           # Task logs and error tracking
+├── users/           # User authentication and management
+└── internal/        # Internal admin utilities
+```
+
+### App Responsibilities
+
+- **workspaces**: Multi-tenant workspace management, credentials, general settings
+- **fyle**: Expense data from Fyle (Expenses, ExpenseGroups, Reimbursements)
+- **quickbooks_online**: QBO export entities (Bills, Cheques, Journal Entries, Credit Card Purchases)
+- **mappings**: Bidirectional sync mappings between Fyle and QBO attributes
+- **tasks**: Asynchronous task tracking, error logs, and export monitoring
+
+## Django Q Cluster
+
+The application uses Django Q for background job processing with the following configuration:
+
+```python
+Q_CLUSTER = {
+    'name': 'fyle_quickbooks_api',
+    'save_limit': 100000,        # Store 100k tasks in database
+    'workers': 4,                # 4 parallel workers
+    'queue_limit': 10,           # 10 tasks per cluster in memory
+    'cached': False,
+    'orm': 'default',
+    'ack_failures': True,
+    'poll': 5,                   # Poll every 5 seconds
+    'retry': 2592000,            # Retry for 30 days
+    'timeout': 86400,            # 24 hour task timeout
+    'catch_up': False,
+    'recycle': 50,               # Recycle worker after 50 tasks
+    'max_rss': 100000,           # 100MB memory limit per worker
+}
+```
+
+### Use Cases for Django Q
+
+- Exporting expense groups to QuickBooks Online
+- Syncing dimensions (categories, projects, employees) from both systems
+- Processing webhooks and real-time exports
+- Scheduling periodic data synchronization
+- Handling payment sync between Fyle and QBO
+
+## REST Framework Configuration
+
+The API is built with Django REST Framework with these key settings:
+
+```python
+REST_FRAMEWORK = {
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+        'apps.workspaces.permissions.WorkspacePermissions'
+    ),
+    'DEFAULT_FILTER_BACKENDS': ['django_filters.rest_framework.DjangoFilterBackend'],
+    'DEFAULT_AUTHENTICATION_CLASSES': ('fyle_rest_auth.authentication.FyleJWTAuthentication',),
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.LimitOffsetPagination',
+    'PAGE_SIZE': 100,
+    'DEFAULT_THROTTLE_CLASSES': ['fyle_qbo_api.throttles.PerUserPathThrottle'],
+    'DEFAULT_THROTTLE_RATES': {'per_user_path': '30/second'}
+}
+```
+
+### Key Features
+
+- **Authentication**: JWT-based authentication via Fyle
+- **Permissions**: Custom workspace-level permissions
+- **Pagination**: Limit/offset pagination with 100 items per page
+- **Throttling**: 30 requests per second per user per endpoint
+- **Filtering**: Django Filter integration for querysets
+
+## Middleware Stack
+
+The application uses several middleware components for cross-cutting concerns:
+
+```python
+MIDDLEWARE = [
+    'request_logging.middleware.LoggingMiddleware',
+    'fyle_qbo_api.logging_middleware.ErrorHandlerMiddleware',
+    'fyle_qbo_api.logging_middleware.LogPostRequestMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+]
+```
+
+### Middleware Functions
+
+- **LoggingMiddleware**: Request/response logging
+- **ErrorHandlerMiddleware**: Centralized error handling and formatting
+- **LogPostRequestMiddleware**: POST request body logging
+- **CorsMiddleware**: CORS headers for cross-origin requests
+
+## Database Architecture
+
+### Primary Database
+
+PostgreSQL database configured via environment variables:
+
+```python
+DATABASES = {'default': dj_database_url.config()}
+DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+```
+
+### Cache Database
+
+Separate SQLite database for caching:
+
+```python
+DATABASES['cache_db'] = {
+    'ENGINE': 'django.db.backends.sqlite3',
+    'NAME': 'cache.db'
+}
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'auth_cache'
+    }
+}
+```
+
+## Key Integrations
+
+### Fyle Integration
+
+- **Authentication**: OAuth2 with refresh tokens
+- **API**: Platform API for expenses, employees, categories
+- **Webhooks**: Real-time expense updates
+
+### QuickBooks Online Integration
+
+- **Authentication**: OAuth2 with refresh tokens
+- **API**: QBO SDK for Bills, Expenses, Journal Entries
+- **Sync**: Bidirectional payment synchronization
+
+## Request Flow
+
+1. **Request arrives** → CORS & Security Middleware
+2. **Authentication** → JWT token validation via Fyle
+3. **Permission Check** → Workspace-level permissions
+4. **View Processing** → DRF ViewSets/APIViews
+5. **Business Logic** → Service layer operations
+6. **Task Queueing** → Django Q for async operations
+7. **Response** → JSON serialization via DRF
+
+## Logging Configuration
+
+Structured logging with multiple handlers:
+
+```python
+LOGGING = {
+    'handlers': {
+        'console': {  # Application logs
+            'class': 'logging.StreamHandler',
+            'formatter': 'standard',
+            'filters': ['worker_id'],
+        },
+        'request_logs': {  # HTTP request logs
+            'class': 'logging.StreamHandler',
+            'formatter': 'requests'
+        },
+        'debug_logs': {  # Debug-level logs
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose'
+        }
+    }
+}
+```
+
+## Security Features
+
+- JWT authentication for all API endpoints
+- Workspace-level data isolation
+- CSRF protection for state-changing operations
+- Encrypted credentials storage (QBO/Fyle tokens)
+- Request throttling to prevent abuse
+- Sentry integration for error tracking
+
+## Related Documentation
+
+- [Workspaces](/concepts/workspaces) - Multi-tenant workspace architecture
+- [Expense Groups](/concepts/expense-groups) - Expense grouping and export logic
+- [Mappings](/concepts/mappings) - Field mapping system

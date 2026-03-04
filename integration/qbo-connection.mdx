@@ -1,0 +1,359 @@
+---
+title: QuickBooks Online Connection
+description: Connect QuickBooks Online using OAuth 2.0 and manage company credentials
+---
+
+## Overview
+
+The Fyle QBO integration uses OAuth 2.0 to authenticate and connect to QuickBooks Online. This connection enables the integration to create and manage transactions like bills, expenses, journal entries, and credit card purchases in QuickBooks Online.
+
+## OAuth 2.0 Configuration
+
+### Environment Variables
+
+QuickBooks Online OAuth is configured through environment variables:
+
+```python
+QBO_CLIENT_ID = os.environ.get('QBO_CLIENT_ID')
+QBO_CLIENT_SECRET = os.environ.get('QBO_CLIENT_SECRET')
+QBO_REDIRECT_URI = os.environ.get('QBO_REDIRECT_URI')
+QBO_TOKEN_URI = os.environ.get('QBO_TOKEN_URI')
+QBO_ENVIRONMENT = os.environ.get('QBO_ENVIRONMENT')  # 'sandbox' or 'production'
+```
+
+### OAuth Flow
+
+1. User initiates OAuth connection from the frontend
+2. QuickBooks redirects to your `QBO_REDIRECT_URI` with an authorization code and realm ID
+3. Exchange the authorization code for a refresh token
+4. Store the refresh token and realm ID in the database
+
+## Connect QuickBooks Online
+
+Exchange the OAuth authorization code for a refresh token and connect the QuickBooks company.
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.fylehq.com/api/workspaces/1/connect_qbo/authorization_code/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "code": "Q011234567890AbCdEfGhIjKlMnOp",
+    "realm_id": "1234567890",
+    "redirect_uri": "https://app.fylehq.com/integrations/qbo/callback"
+  }'
+```
+
+```python Python
+import requests
+
+workspace_id = 1
+url = f"https://api.fylehq.com/api/workspaces/{workspace_id}/connect_qbo/authorization_code/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN",
+    "Content-Type": "application/json"
+}
+data = {
+    "code": "Q011234567890AbCdEfGhIjKlMnOp",
+    "realm_id": "1234567890",
+    "redirect_uri": "https://app.fylehq.com/integrations/qbo/callback"
+}
+
+response = requests.post(url, headers=headers, json=data)
+qbo_credentials = response.json()
+```
+</CodeGroup>
+
+**Endpoint:** `POST /api/workspaces/{workspace_id}/connect_qbo/authorization_code/`
+
+**Request Body:**
+```json
+{
+  "code": "Q011234567890AbCdEfGhIjKlMnOp",
+  "realm_id": "1234567890",
+  "redirect_uri": "https://app.fylehq.com/integrations/qbo/callback"
+}
+```
+
+**Parameters:**
+- `code` (required): OAuth authorization code from QuickBooks
+- `realm_id` (required): QuickBooks company ID
+- `redirect_uri` (required): The same redirect URI used in the OAuth flow
+
+**Response (Success - 200):**
+```json
+{
+  "message": "QuickBooks Online connected successfully",
+  "company_name": "Acme Corporation",
+  "realm_id": "1234567890",
+  "country": "US",
+  "currency": "USD"
+}
+```
+
+**Response (Error - 401):**
+```json
+{
+  "message": "Invalid/Expired Authorization Code or QBO application not found"
+}
+```
+
+<Warning>
+The authorization code is single-use and expires after a few minutes. Exchange it for a refresh token immediately after receiving it.
+</Warning>
+
+## Token Refresh Implementation
+
+The integration automatically refreshes expired access tokens using the stored refresh token.
+
+```python
+def generate_qbo_refresh_token(authorization_code: str, redirect_uri: str) -> str:
+    """
+    Generate QBO refresh token from authorization code
+    """
+    api_data = {
+        'grant_type': 'authorization_code',
+        'code': authorization_code,
+        'redirect_uri': redirect_uri
+    }
+    
+    auth = f'{QBO_CLIENT_ID}:{QBO_CLIENT_SECRET}'
+    auth = base64.b64encode(auth.encode('utf-8'))
+    
+    request_header = {
+        'Accept': 'application/json',
+        'Content-type': 'application/x-www-form-urlencoded',
+        'Authorization': f'Basic {auth.decode()}'
+    }
+    
+    response = requests.post(
+        url=QBO_TOKEN_URI,
+        data=urlencode(api_data),
+        headers=request_header
+    )
+    
+    if response.status_code == 200:
+        return json.loads(response.text)['refresh_token']
+```
+
+## Get QBO Credentials
+
+Retrieve the current QuickBooks Online connection status and credentials.
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.fylehq.com/api/workspaces/1/credentials/qbo/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+```python Python
+import requests
+
+workspace_id = 1
+url = f"https://api.fylehq.com/api/workspaces/{workspace_id}/credentials/qbo/"
+headers = {"Authorization": "Bearer YOUR_ACCESS_TOKEN"}
+
+response = requests.get(url, headers=headers)
+qbo_credentials = response.json()
+```
+</CodeGroup>
+
+**Endpoint:** `GET /api/workspaces/{workspace_id}/credentials/qbo/`
+
+**Response (Connected - 200):**
+```json
+{
+  "id": 1,
+  "realm_id": "1234567890",
+  "company_name": "Acme Corporation",
+  "country": "US",
+  "currency": "USD",
+  "is_expired": false,
+  "created_at": "2024-01-15T10:30:00Z",
+  "updated_at": "2024-01-15T14:30:00Z"
+}
+```
+
+**Response (Disconnected or Expired - 400):**
+```json
+{
+  "id": 1,
+  "realm_id": "1234567890",
+  "company_name": "Acme Corporation",
+  "country": "US",
+  "currency": "USD",
+  "is_expired": true,
+  "created_at": "2024-01-15T10:30:00Z",
+  "updated_at": "2024-01-15T14:30:00Z"
+}
+```
+
+## Disconnect QuickBooks Online
+
+Revoke the QuickBooks Online connection and delete the refresh token.
+
+<CodeGroup>
+```bash cURL
+curl -X PATCH https://api.fylehq.com/api/workspaces/1/connect_qbo/authorization_code/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Content-Type: application/json"
+```
+
+```python Python
+import requests
+
+workspace_id = 1
+url = f"https://api.fylehq.com/api/workspaces/{workspace_id}/connect_qbo/authorization_code/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN",
+    "Content-Type": "application/json"
+}
+
+response = requests.patch(url, headers=headers)
+```
+</CodeGroup>
+
+**Endpoint:** `PATCH /api/workspaces/{workspace_id}/connect_qbo/authorization_code/`
+
+**Response (200):**
+```json
+{
+  "message": "QuickBooks Online disconnected successfully"
+}
+```
+
+## Check Token Health
+
+Verify if the QuickBooks Online connection is active and the token is valid.
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.fylehq.com/api/workspaces/1/token_health/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+```python Python
+import requests
+
+workspace_id = 1
+url = f"https://api.fylehq.com/api/workspaces/{workspace_id}/token_health/"
+headers = {"Authorization": "Bearer YOUR_ACCESS_TOKEN"}
+
+response = requests.get(url, headers=headers)
+token_health = response.json()
+```
+</CodeGroup>
+
+**Endpoint:** `GET /api/workspaces/{workspace_id}/token_health/`
+
+**Response (Healthy - 200):**
+```json
+{
+  "message": "Quickbooks Online connection is active"
+}
+```
+
+**Response (Unhealthy - 400):**
+```json
+{
+  "message": "Quickbooks Online connection expired"
+}
+```
+
+```json
+{
+  "message": "Quickbooks Online credentials not found"
+}
+```
+
+```json
+{
+  "message": "Quickbooks Online disconnected"
+}
+```
+
+<Info>
+This endpoint makes a live API call to QuickBooks Online to verify the connection. It tests the token by fetching company preferences.
+</Info>
+
+## QBO Credentials Model
+
+The QuickBooks credentials are stored in the `QBOCredential` model:
+
+```python
+class QBOCredential(models.Model):
+    refresh_token = models.TextField(help_text='Stores QBO refresh token')
+    realm_id = models.CharField(max_length=40, help_text='QBO realm / company Id')
+    is_expired = models.BooleanField(default=False, help_text='QBO token expiry flag')
+    company_name = models.CharField(max_length=255, help_text='QBO Company Name')
+    country = models.CharField(max_length=255, help_text='QBO Country Name')
+    currency = models.CharField(max_length=255, help_text='QBO Currency')
+    workspace = models.OneToOneField(Workspace, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+```
+
+## Token Security
+
+### Encryption
+
+Refresh tokens are encrypted before storage using the `ENCRYPTION_KEY` environment variable:
+
+```python
+ENCRYPTION_KEY = os.environ.get('ENCRYPTION_KEY')
+```
+
+### Token Invalidation
+
+When token errors occur, the integration automatically marks credentials as expired:
+
+```python
+try:
+    qbo_connector = QBOConnector(qbo_credentials, workspace_id=workspace_id)
+    qbo_connector.get_company_preference()
+except (InvalidTokenError, UnauthorizedClientError):
+    invalidate_qbo_credentials(workspace_id, qbo_credentials)
+    # Mark credentials as expired
+```
+
+## Error Handling
+
+| Error Code | Description | Solution |
+|------------|-------------|----------|
+| 401 | Invalid/Expired Authorization Code | Generate a new authorization code |
+| 400 | QBO credentials not found | Connect QuickBooks Online first |
+| 400 | QBO connection expired | Reconnect using OAuth flow |
+| 400 | QBO disconnected | Reconnect using OAuth flow |
+| 404 | Client ID doesn't exist | Verify `QBO_CLIENT_ID` is correct |
+| 500 | Internal server error | Check QuickBooks API status |
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Secure Client Credentials">
+    Never expose `QBO_CLIENT_SECRET` in client-side code. Always keep it on the server side and use environment variables.
+  </Accordion>
+
+  <Accordion title="Handle Token Refresh">
+    QuickBooks access tokens expire after 1 hour. The refresh token is valid for 100 days. Implement automatic token refresh logic.
+  </Accordion>
+
+  <Accordion title="Test with Sandbox">
+    Use QuickBooks Sandbox environment for development and testing. Set `QBO_ENVIRONMENT=sandbox` in your environment variables.
+  </Accordion>
+
+  <Accordion title="Monitor Connection Health">
+    Regularly check token health before performing exports. Set up alerts for expired connections.
+  </Accordion>
+</AccordionGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Fyle Connection" icon="link" href="/integration/fyle-connection">
+    Set up Fyle OAuth connection
+  </Card>
+  <Card title="Export Settings" icon="gear" href="/integration/export-settings">
+    Configure expense export settings
+  </Card>
+</CardGroup>

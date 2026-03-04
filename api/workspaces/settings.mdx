@@ -1,0 +1,196 @@
+---
+title: General Settings
+description: Retrieve workspace general settings for Fyle QBO integration
+---
+
+## Overview
+
+General Settings provide basic configuration information for a workspace. This endpoint is read-only and returns the current general settings configuration.
+
+## Get General Settings
+
+Retrieve general settings for a workspace.
+
+<CodeGroup>
+```bash GET /api/workspaces/{workspace_id}/settings/general/
+curl -X GET https://api.fylehq.com/qbo/api/workspaces/123/settings/general/ \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="integer" required>
+  General settings ID
+</ResponseField>
+
+<ResponseField name="workspace" type="integer" required>
+  Workspace ID this setting belongs to
+</ResponseField>
+
+<ResponseField name="reimbursable_expenses_object" type="string">
+  Export type for reimbursable expenses: BILL, EXPENSE, CHECK, JOURNAL ENTRY
+</ResponseField>
+
+<ResponseField name="corporate_credit_card_expenses_object" type="string">
+  Export type for corporate card expenses: BILL, CREDIT CARD PURCHASE, JOURNAL ENTRY, DEBIT CARD EXPENSE
+</ResponseField>
+
+<ResponseField name="employee_field_mapping" type="string">
+  How employees are mapped: VENDOR or EMPLOYEE
+</ResponseField>
+
+<ResponseField name="map_merchant_to_vendor" type="boolean">
+  Whether to map Fyle merchants to QBO vendors for CCC expenses
+</ResponseField>
+
+<ResponseField name="import_categories" type="boolean">
+  Auto-import categories from QBO to Fyle
+</ResponseField>
+
+<ResponseField name="import_items" type="boolean">
+  Auto-import items from QBO to Fyle
+</ResponseField>
+
+<ResponseField name="import_projects" type="boolean">
+  Auto-import projects/customers from QBO to Fyle
+</ResponseField>
+
+<ResponseField name="import_tax_codes" type="boolean">
+  Auto-import tax codes from QBO to Fyle
+</ResponseField>
+
+<ResponseField name="import_vendors_as_merchants" type="boolean">
+  Auto-import vendors from QBO as merchants in Fyle
+</ResponseField>
+
+<ResponseField name="import_code_fields" type="array">
+  List of code fields to import (e.g., ["ACCOUNT"])
+</ResponseField>
+
+<ResponseField name="charts_of_accounts" type="array">
+  Chart of account types to import (e.g., ["Expense", "Other Expense"])
+</ResponseField>
+
+<ResponseField name="auto_map_employees" type="string">
+  Auto-mapping strategy for employees
+</ResponseField>
+
+<ResponseField name="auto_create_destination_entity" type="boolean">
+  Automatically create vendors/employees in QBO
+</ResponseField>
+
+<ResponseField name="auto_create_merchants_as_vendors" type="boolean">
+  Automatically create Fyle merchants as QBO vendors
+</ResponseField>
+
+<ResponseField name="sync_fyle_to_qbo_payments" type="boolean">
+  Sync payment status from Fyle to QBO
+</ResponseField>
+
+<ResponseField name="sync_qbo_to_fyle_payments" type="boolean">
+  Sync payment status from QBO to Fyle
+</ResponseField>
+
+<ResponseField name="change_accounting_period" type="boolean">
+  Allow exporting to closed accounting periods
+</ResponseField>
+
+<ResponseField name="memo_structure" type="array">
+  Fields included in memo line (e.g., ["employee_email", "category", "spent_on", "report_number", "purpose", "expense_link"])
+</ResponseField>
+
+<ResponseField name="je_single_credit_line" type="boolean">
+  Use single credit line for journal entries
+</ResponseField>
+
+<ResponseField name="map_fyle_cards_qbo_account" type="boolean">
+  Map Fyle corporate cards to QBO accounts
+</ResponseField>
+
+<ResponseField name="is_multi_currency_allowed" type="boolean">
+  Whether multi-currency is enabled
+</ResponseField>
+
+<ResponseField name="name_in_journal_entry" type="string">
+  Name to use in journal entries: MERCHANT or EMPLOYEE
+</ResponseField>
+
+<ResponseField name="category_sync_version" type="string">
+  Category sync version ("v1" or "v2")
+</ResponseField>
+
+<ResponseField name="created_at" type="datetime">
+  Creation timestamp
+</ResponseField>
+
+<ResponseField name="updated_at" type="datetime">
+  Last update timestamp
+</ResponseField>
+
+<ResponseExample>
+```json Response
+{
+  "id": 45,
+  "workspace": 123,
+  "reimbursable_expenses_object": "BILL",
+  "corporate_credit_card_expenses_object": "CREDIT CARD PURCHASE",
+  "employee_field_mapping": "VENDOR",
+  "map_merchant_to_vendor": true,
+  "import_categories": true,
+  "import_items": false,
+  "import_projects": true,
+  "import_tax_codes": true,
+  "import_vendors_as_merchants": false,
+  "import_code_fields": ["ACCOUNT"],
+  "charts_of_accounts": ["Expense"],
+  "auto_map_employees": "EMAIL",
+  "auto_create_destination_entity": true,
+  "auto_create_merchants_as_vendors": true,
+  "sync_fyle_to_qbo_payments": true,
+  "sync_qbo_to_fyle_payments": false,
+  "change_accounting_period": true,
+  "memo_structure": [
+    "employee_email",
+    "category",
+    "spent_on",
+    "report_number",
+    "purpose",
+    "expense_link"
+  ],
+  "je_single_credit_line": false,
+  "map_fyle_cards_qbo_account": true,
+  "is_multi_currency_allowed": false,
+  "name_in_journal_entry": "EMPLOYEE",
+  "category_sync_version": "v2",
+  "created_at": "2026-01-15T08:00:00Z",
+  "updated_at": "2026-03-01T10:30:00Z"
+}
+```
+</ResponseExample>
+
+---
+
+## Error Codes
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing authentication token
+</ResponseField>
+
+<ResponseField name="404" type="error">
+  Not Found - Workspace or general settings not found
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Internal Server Error - Server-side error occurred
+</ResponseField>

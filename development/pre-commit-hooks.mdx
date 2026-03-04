@@ -1,0 +1,92 @@
+---
+title: Pre-commit Hooks
+description: Configure and use pre-commit hooks to maintain code quality in the Fyle QBO API project
+---
+
+## Installation
+
+Pre-commit hooks help maintain code quality by automatically checking your changes before each commit.
+
+### Install Pre-commit
+
+The pre-commit version must be at least 3.3.1.
+
+**On macOS:**
+```bash
+brew install pre-commit
+```
+
+**On Linux:**
+Refer to the [official pre-commit installation guide](https://pre-commit.com/#install) for your distribution.
+
+### Set Up Hooks
+
+To set up pre-commit hooks in your local development environment:
+
+```bash
+pre-commit install --install-hooks
+```
+
+<Note>
+This step may take a little longer to complete. Once done, pre-commit hooks will automatically run on changed files when you do `git commit`.
+</Note>
+
+## Using Pre-commit Hooks
+
+### Automatic Execution
+
+After installation, hooks will run automatically on changed files when you commit:
+
+```bash
+git commit -m "Your commit message"
+```
+
+The hooks will check your staged files before the commit is created.
+
+### Manual Execution
+
+To run pre-commit hooks on all files manually:
+
+```bash
+pre-commit run --all-files
+```
+
+## Configured Hooks
+
+The project uses the following pre-commit hooks (from `.pre-commit-config.yaml`):
+
+### Standard Checks
+- **check-ast**: Validates Python syntax
+- **check-merge-conflict**: Detects merge conflict markers
+- **debug-statements**: Finds debugging statements left in code
+- **detect-private-key**: Prevents committing private keys
+- **end-of-file-fixer**: Ensures files end with a newline
+- **trailing-whitespace**: Removes trailing whitespace
+
+### Code Formatting
+- **isort** (v5.12.0): Sorts Python imports with black profile, trailing commas, and 125 character line length
+
+### Linting
+- **flake8** (v7.0.0): Checks Python code style with additional plugins:
+  - `flake8-isort`: Ensures import order compliance
+  - `flake8-tidy-imports`: Enforces clean import patterns
+
+### Exclusions
+
+The following paths are excluded from pre-commit checks:
+- `sql/` directory
+- All `migrations/` directories
+
+## Emergency Bypass
+
+<Warning>
+Only use this in genuine emergencies. Your code will not be checked for issues.
+</Warning>
+
+To skip pre-commit hooks in case of emergency:
+
+```bash
+git commit --no-verify -m "Commit_message"
+```
+
+The `--no-verify` flag bypasses all pre-commit hooks and directly creates the commit.

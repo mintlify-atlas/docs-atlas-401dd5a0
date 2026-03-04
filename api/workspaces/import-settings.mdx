@@ -1,0 +1,337 @@
+---
+title: Import Settings
+description: Configure what data to import from QuickBooks Online to Fyle
+---
+
+## Overview
+
+Import Settings control what data is synchronized from QuickBooks Online to Fyle, including categories, items, projects, tax codes, vendors, and custom fields.
+
+## Get Import Settings
+
+Retrieve current import settings for a workspace.
+
+<CodeGroup>
+```bash GET /api/v2/workspaces/{workspace_id}/import_settings/
+curl -X GET https://api.fylehq.com/qbo/api/v2/workspaces/123/import_settings/ \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Response
+
+<ResponseField name="workspace_id" type="integer" required>
+  Workspace identifier
+</ResponseField>
+
+<ResponseField name="workspace_general_settings" type="object" required>
+  Import configuration options
+  
+  <Expandable title="properties">
+    <ResponseField name="import_categories" type="boolean">
+      Auto-import categories from QBO accounts
+    </ResponseField>
+    
+    <ResponseField name="import_items" type="boolean">
+      Auto-import items/products from QBO
+    </ResponseField>
+    
+    <ResponseField name="charts_of_accounts" type="array">
+      Chart of account types to import (e.g., ["Expense", "Other Expense", "Cost of Goods Sold"])
+    </ResponseField>
+    
+    <ResponseField name="import_tax_codes" type="boolean">
+      Auto-import tax codes from QBO
+    </ResponseField>
+    
+    <ResponseField name="import_vendors_as_merchants" type="boolean">
+      Auto-import vendors from QBO as merchants in Fyle
+    </ResponseField>
+    
+    <ResponseField name="import_code_fields" type="array">
+      Code fields to import (e.g., ["ACCOUNT"])
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="general_mappings" type="object" required>
+  Default tax code mapping
+  
+  <Expandable title="properties">
+    <ResponseField name="default_tax_code" type="object">
+      Default tax code for expenses
+      <Expandable title="structure">
+        <ResponseField name="id" type="string">QBO tax code ID</ResponseField>
+        <ResponseField name="name" type="string">QBO tax code name</ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="mapping_settings" type="array" required>
+  Custom field mappings between Fyle and QBO
+  
+  <Expandable title="item properties">
+    <ResponseField name="source_field" type="string">
+      Fyle field name (e.g., "CLASS", "CUSTOMER", "DEPARTMENT")
+    </ResponseField>
+    
+    <ResponseField name="destination_field" type="string">
+      QBO field name (e.g., "CLASS", "CUSTOMER", "DEPARTMENT")
+    </ResponseField>
+    
+    <ResponseField name="import_to_fyle" type="boolean">
+      Whether to import this dimension to Fyle
+    </ResponseField>
+    
+    <ResponseField name="is_custom" type="boolean">
+      Whether this is a custom field
+    </ResponseField>
+    
+    <ResponseField name="source_placeholder" type="string">
+      Placeholder text for the field in Fyle
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseExample>
+```json Response
+{
+  "workspace_id": 123,
+  "workspace_general_settings": {
+    "import_categories": true,
+    "import_items": false,
+    "charts_of_accounts": ["Expense"],
+    "import_tax_codes": true,
+    "import_vendors_as_merchants": false,
+    "import_code_fields": ["ACCOUNT"]
+  },
+  "general_mappings": {
+    "default_tax_code": {
+      "id": "3",
+      "name": "TAX"
+    }
+  },
+  "mapping_settings": [
+    {
+      "source_field": "CLASS",
+      "destination_field": "CLASS",
+      "import_to_fyle": true,
+      "is_custom": false,
+      "source_placeholder": null
+    },
+    {
+      "source_field": "CUSTOMER",
+      "destination_field": "CUSTOMER",
+      "import_to_fyle": true,
+      "is_custom": false,
+      "source_placeholder": "Select Customer"
+    }
+  ]
+}
+```
+</ResponseExample>
+
+---
+
+## Update Import Settings
+
+Update import settings configuration.
+
+<CodeGroup>
+```bash PUT /api/v2/workspaces/{workspace_id}/import_settings/
+curl -X PUT https://api.fylehq.com/qbo/api/v2/workspaces/123/import_settings/ \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workspace_general_settings": {
+      "import_categories": true,
+      "import_items": false,
+      "charts_of_accounts": ["Expense"],
+      "import_tax_codes": true,
+      "import_vendors_as_merchants": false,
+      "import_code_fields": ["ACCOUNT"]
+    },
+    "general_mappings": {
+      "default_tax_code": {
+        "id": "3",
+        "name": "TAX"
+      }
+    },
+    "mapping_settings": [
+      {
+        "source_field": "CLASS",
+        "destination_field": "CLASS",
+        "import_to_fyle": true,
+        "is_custom": false
+      }
+    ]
+  }'
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Request Body
+
+All three sections are required:
+
+<ParamField body="workspace_general_settings" type="object" required>
+  Import configuration options
+</ParamField>
+
+<ParamField body="general_mappings" type="object" required>
+  Default tax code mapping
+</ParamField>
+
+<ParamField body="mapping_settings" type="array" required>
+  Custom field mappings (can be empty array)
+</ParamField>
+
+### Response
+
+Returns the updated import settings object.
+
+### Side Effects
+
+- If `onboarding_state` is "IMPORT_SETTINGS", it will be updated to "ADVANCED_CONFIGURATION"
+- If chart of accounts changes, category import log is reset
+- If tax codes are enabled, TAX_GROUP mapping is automatically added
+- CATEGORY to ACCOUNT mapping is always added automatically
+- Triggers background jobs to sync data from QBO
+
+---
+
+## Get Import Code Field Configuration
+
+Check if account codes can be toggled for import.
+
+<CodeGroup>
+```bash GET /api/v2/workspaces/{workspace_id}/import_settings/import_code_fields_config/
+curl -X GET https://api.fylehq.com/qbo/api/v2/workspaces/123/import_settings/import_code_fields_config/ \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Response
+
+<ResponseField name="ACCOUNT" type="boolean" required>
+  Whether account code field can be enabled. Returns false if categories have already been imported with codes, true otherwise.
+</ResponseField>
+
+<ResponseExample>
+```json Response
+{
+  "ACCOUNT": true
+}
+```
+</ResponseExample>
+
+<Info>
+  This endpoint helps prevent users from changing code field settings after categories have been imported, which could cause data inconsistencies.
+</Info>
+
+---
+
+## Validation Rules
+
+<Warning>
+  - Cannot change code fields once categories are imported
+  - Cannot remove code fields from `import_code_fields` array once added
+  - All three sections (workspace_general_settings, general_mappings, mapping_settings) must be provided
+</Warning>
+
+<Info>
+  **Filtered Mapping Settings**: Only CLASS, CUSTOMER, and DEPARTMENT destination fields are returned in the response. Other mapping settings are managed separately.
+</Info>
+
+---
+
+## Common Use Cases
+
+### Import Categories from QBO
+
+Set `import_categories` to `true` and specify which chart of account types:
+
+```json
+{
+  "import_categories": true,
+  "charts_of_accounts": ["Expense", "Other Expense", "Cost of Goods Sold"]
+}
+```
+
+### Import Custom Fields
+
+Add mapping settings for QBO classes, departments, or customers:
+
+```json
+{
+  "mapping_settings": [
+    {
+      "source_field": "CLASS",
+      "destination_field": "CLASS",
+      "import_to_fyle": true,
+      "is_custom": false,
+      "source_placeholder": "Select Class"
+    }
+  ]
+}
+```
+
+### Import Account Codes
+
+Enable code import before first category sync:
+
+```json
+{
+  "import_code_fields": ["ACCOUNT"]
+}
+```
+
+---
+
+## Error Codes
+
+<ResponseField name="400" type="error">
+  Bad Request - Missing required fields, invalid code field changes, or attempting to modify imported code fields
+</ResponseField>
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing authentication token
+</ResponseField>
+
+<ResponseField name="404" type="error">
+  Not Found - Workspace not found
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Internal Server Error - Server-side error occurred
+</ResponseField>

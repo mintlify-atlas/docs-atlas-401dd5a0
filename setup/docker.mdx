@@ -1,0 +1,155 @@
+---
+title: Docker Setup
+description: Build and run the Fyle QBO API using Docker
+---
+
+## Docker Services
+
+The Fyle QBO API runs three main Docker services:
+
+- **api**: The Django REST API server (port 8000)
+- **qcluster**: Django Q cluster for background task processing
+- **db**: PostgreSQL database
+
+## Build Docker Images
+
+Build the API and qcluster images:
+
+```bash
+docker-compose build api qcluster
+```
+
+<Info>
+The Dockerfile uses Python 3.10-slim as the base image and includes all necessary dependencies like PostgreSQL client and Git.
+</Info>
+
+## Start Docker Containers
+
+Start all services (database, API, and qcluster):
+
+```bash
+docker-compose up -d db api qcluster
+```
+
+The `-d` flag runs the containers in detached mode (background).
+
+## Verify Services
+
+Check that all services are running:
+
+```bash
+docker-compose ps
+```
+
+The API will be available at: `http://localhost:8000`
+
+## Database Access
+
+Access the PostgreSQL database using psql:
+
+```bash
+docker-compose run -e PGPASSWORD=postgres db psql -h db -U postgres qbo_db
+```
+
+<Note>
+The default database credentials are:
+- **Username**: postgres
+- **Password**: postgres
+- **Database**: qbo_db
+</Note>
+
+## Managing Containers
+
+### View Logs
+
+Tail logs for a specific service:
+
+```bash
+docker-compose logs -f api
+# or
+docker-compose logs -f qcluster
+```
+
+### Stop Containers
+
+Stop the running containers:
+
+```bash
+docker-compose stop api qcluster
+```
+
+### Restart Containers
+
+Restart a service (useful after code changes, especially for qcluster):
+
+```bash
+docker-compose restart qcluster
+```
+
+<Warning>
+After making code changes, you typically need to restart the qcluster service for the changes to take effect.
+</Warning>
+
+### Execute Commands in Containers
+
+Run bash inside a container for debugging:
+
+```bash
+docker-compose exec api /bin/bash
+```
+
+## Auto-restart QCluster (Development)
+
+For automatic qcluster restart on code changes during development:
+
+```bash
+pip install -r requirements.dev.txt
+python q_cluster_watcher.py
+```
+
+## Docker Image Details
+
+The Dockerfile includes:
+
+- Python 3.10-slim base image
+- PostgreSQL development libraries
+- Git for submodule support
+- PostgreSQL client tools
+- Non-root user (`qbo_api_user`) for security
+- Flake8 linting checks during build
+- Exposed port 8000 for the API
+
+## Volume Mounts
+
+The docker-compose configuration mounts:
+
+- `./:/fyle-qbo-api` - Live code reloading during development
+- `data:/var/lib/postgresql/data/` - Persistent database storage
+- `./init.sql:/docker-entrypoint-initdb.d/init.sql` - Database initialization script
+
+## Troubleshooting
+
+### Container Won't Start
+
+Check the logs for error messages:
+
+```bash
+docker-compose logs api
+```
+
+### Database Connection Issues
+
+Ensure the database container is running and healthy:
+
+```bash
+docker-compose ps db
+```
+
+### Port Already in Use
+
+If port 8000 is already in use, modify the port mapping in `docker-compose.yml`:
+
+```yaml
+ports:
+  - 8001:8000  # Maps host port 8001 to container port 8000
+```

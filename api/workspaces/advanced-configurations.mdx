@@ -1,0 +1,371 @@
+---
+title: Advanced Configurations
+description: Configure advanced features like payment sync, automation, and scheduling
+---
+
+## Overview
+
+Advanced Configurations control payment synchronization, entity auto-creation, journal entry formatting, accounting period handling, memo customization, and export scheduling.
+
+## Get Advanced Configurations
+
+Retrieve current advanced configurations for a workspace.
+
+<CodeGroup>
+```bash GET /api/v2/workspaces/{workspace_id}/advanced_configurations/
+curl -X GET https://api.fylehq.com/qbo/api/v2/workspaces/123/advanced_configurations/ \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Response
+
+<ResponseField name="workspace_id" type="integer" required>
+  Workspace identifier
+</ResponseField>
+
+<ResponseField name="workspace_general_settings" type="object" required>
+  Advanced feature configuration
+  
+  <Expandable title="properties">
+    <ResponseField name="sync_fyle_to_qbo_payments" type="boolean">
+      Sync payment status from Fyle to QuickBooks Online
+    </ResponseField>
+    
+    <ResponseField name="sync_qbo_to_fyle_payments" type="boolean">
+      Sync payment status from QuickBooks Online to Fyle
+    </ResponseField>
+    
+    <ResponseField name="auto_create_destination_entity" type="boolean">
+      Automatically create vendors/employees in QBO if they don't exist
+    </ResponseField>
+    
+    <ResponseField name="auto_create_merchants_as_vendors" type="boolean">
+      Automatically create Fyle merchants as vendors in QBO
+    </ResponseField>
+    
+    <ResponseField name="je_single_credit_line" type="boolean">
+      Use single credit line for journal entries (consolidates credit entries)
+    </ResponseField>
+    
+    <ResponseField name="change_accounting_period" type="boolean">
+      Allow exporting to closed accounting periods in QBO
+    </ResponseField>
+    
+    <ResponseField name="memo_structure" type="array">
+      Fields to include in memo line (e.g., ["employee_email", "category", "spent_on", "report_number", "purpose", "expense_link"])
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="general_mappings" type="object" required>
+  Bill payment account mapping
+  
+  <Expandable title="properties">
+    <ResponseField name="bill_payment_account" type="object">
+      Bank account for bill payments
+      <Expandable title="structure">
+        <ResponseField name="id" type="string">QBO account ID</ResponseField>
+        <ResponseField name="name" type="string">QBO account name</ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="workspace_schedules" type="object" required>
+  Export scheduling configuration
+  
+  <Expandable title="properties">
+    <ResponseField name="enabled" type="boolean">
+      Whether automatic scheduled exports are enabled
+    </ResponseField>
+    
+    <ResponseField name="interval_hours" type="integer">
+      Export interval in hours (e.g., 24 for daily)
+    </ResponseField>
+    
+    <ResponseField name="additional_email_options" type="array">
+      Email addresses and names to notify on export completion
+      <Expandable title="item structure">
+        <ResponseField name="email" type="string">Email address</ResponseField>
+        <ResponseField name="name" type="string">Person's name</ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="emails_selected" type="array">
+      List of email addresses selected for notifications
+    </ResponseField>
+    
+    <ResponseField name="is_real_time_export_enabled" type="boolean">
+      Enable real-time export (exports immediately when expenses are submitted)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseExample>
+```json Response
+{
+  "workspace_id": 123,
+  "workspace_general_settings": {
+    "sync_fyle_to_qbo_payments": true,
+    "sync_qbo_to_fyle_payments": false,
+    "auto_create_destination_entity": true,
+    "auto_create_merchants_as_vendors": true,
+    "je_single_credit_line": false,
+    "change_accounting_period": true,
+    "memo_structure": [
+      "employee_email",
+      "category",
+      "spent_on",
+      "report_number",
+      "purpose",
+      "expense_link"
+    ]
+  },
+  "general_mappings": {
+    "bill_payment_account": {
+      "id": "35",
+      "name": "Checking"
+    }
+  },
+  "workspace_schedules": {
+    "enabled": true,
+    "interval_hours": 24,
+    "additional_email_options": [
+      {
+        "email": "admin@company.com",
+        "name": "Admin User"
+      }
+    ],
+    "emails_selected": ["admin@company.com"],
+    "is_real_time_export_enabled": false
+  }
+}
+```
+</ResponseExample>
+
+---
+
+## Update Advanced Configurations
+
+Update advanced configurations.
+
+<CodeGroup>
+```bash PUT /api/v2/workspaces/{workspace_id}/advanced_configurations/
+curl -X PUT https://api.fylehq.com/qbo/api/v2/workspaces/123/advanced_configurations/ \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workspace_general_settings": {
+      "sync_fyle_to_qbo_payments": true,
+      "sync_qbo_to_fyle_payments": false,
+      "auto_create_destination_entity": true,
+      "auto_create_merchants_as_vendors": true,
+      "je_single_credit_line": false,
+      "change_accounting_period": true,
+      "memo_structure": [
+        "employee_email",
+        "category",
+        "spent_on",
+        "report_number",
+        "purpose"
+      ]
+    },
+    "general_mappings": {
+      "bill_payment_account": {
+        "id": "35",
+        "name": "Checking"
+      }
+    },
+    "workspace_schedules": {
+      "enabled": true,
+      "interval_hours": 24,
+      "additional_email_options": [
+        {
+          "email": "admin@company.com",
+          "name": "Admin User"
+        }
+      ],
+      "emails_selected": ["admin@company.com"],
+      "is_real_time_export_enabled": false
+    }
+  }'
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Request Body
+
+All three sections are required:
+
+<ParamField body="workspace_general_settings" type="object" required>
+  Advanced feature settings
+</ParamField>
+
+<ParamField body="general_mappings" type="object" required>
+  Bill payment account mapping
+</ParamField>
+
+<ParamField body="workspace_schedules" type="object" required>
+  Export scheduling configuration
+</ParamField>
+
+### Response
+
+Returns the updated advanced configurations object.
+
+### Side Effects
+
+- If `onboarding_state` is "ADVANCED_CONFIGURATION", it will be updated to "COMPLETE"
+- When onboarding is completed, creates admin subscription and posts to integration settings
+- Updates or creates scheduled export jobs based on scheduling configuration
+- Triggers background jobs for payment sync if enabled
+
+---
+
+## Configuration Details
+
+### Payment Sync
+
+<Info>
+  **Bidirectional Sync**: You can enable payment sync in one or both directions:
+  - `sync_fyle_to_qbo_payments`: Marks QBO bills/expenses as paid when reimbursed in Fyle
+  - `sync_qbo_to_fyle_payments`: Updates Fyle expense payment status based on QBO payments
+</Info>
+
+### Auto-Creation
+
+<Warning>
+  **Auto-Create Entities**: When enabled, vendors or employees are automatically created in QBO if they don't exist during export. Disable this if you want strict control over your QBO entities.
+</Warning>
+
+### Memo Structure
+
+Customize what appears in the memo/description field of exported transactions:
+
+Available fields:
+- `employee_email`
+- `employee_name`
+- `category`
+- `spent_on`
+- `report_number`
+- `purpose`
+- `expense_link`
+- `merchant`
+- `expense_number`
+
+### Scheduling Options
+
+**Interval Hours**:
+- `24` - Daily exports
+- `12` - Every 12 hours
+- `168` - Weekly exports
+- Custom values supported
+
+**Real-Time Export**:
+When `is_real_time_export_enabled` is `true`, expenses are exported immediately upon submission/approval instead of waiting for the scheduled interval.
+
+---
+
+## Common Use Cases
+
+### Enable Payment Sync
+
+Sync payment status from Fyle to QBO:
+
+```json
+{
+  "sync_fyle_to_qbo_payments": true,
+  "sync_qbo_to_fyle_payments": false
+}
+```
+
+### Schedule Daily Exports
+
+Set up automatic daily exports at a specific time:
+
+```json
+{
+  "workspace_schedules": {
+    "enabled": true,
+    "interval_hours": 24,
+    "is_real_time_export_enabled": false
+  }
+}
+```
+
+### Customize Memo Format
+
+Control what information appears in transaction memos:
+
+```json
+{
+  "memo_structure": [
+    "employee_name",
+    "purpose",
+    "spent_on",
+    "merchant"
+  ]
+}
+```
+
+### Enable Real-Time Export
+
+Export expenses immediately:
+
+```json
+{
+  "workspace_schedules": {
+    "enabled": true,
+    "is_real_time_export_enabled": true,
+    "interval_hours": 24
+  }
+}
+```
+
+---
+
+## Validation Rules
+
+<Warning>
+  All three sections (workspace_general_settings, general_mappings, workspace_schedules) must be provided in the update request.
+</Warning>
+
+---
+
+## Error Codes
+
+<ResponseField name="400" type="error">
+  Bad Request - Missing required fields or invalid configuration
+</ResponseField>
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing authentication token
+</ResponseField>
+
+<ResponseField name="404" type="error">
+  Not Found - Workspace not found
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Internal Server Error - Server-side error occurred
+</ResponseField>

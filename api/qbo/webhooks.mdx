@@ -1,0 +1,206 @@
+---
+title: "QBO Webhook Callback"
+api: "POST /api/workspaces/qbo/webhook_callback/"
+description: "Handle incoming webhook events from QuickBooks Online"
+---
+
+This endpoint receives webhook notifications from QuickBooks Online when entities are created, updated, or deleted. It processes and stores webhook data for all workspaces associated with the QBO realm.
+
+## Authentication
+
+This endpoint uses custom webhook authentication via the `IsAuthenticatedForQuickbooksWebhook` permission class. Standard bearer token authentication is not used.
+
+## Request Body
+
+The request body follows QuickBooks Online's webhook payload format:
+
+<ParamField body="eventNotifications" type="array" required>
+  Array of event notification objects from QuickBooks Online
+  <Expandable title="Event Notification Object">
+    <ParamField body="realmId" type="string" required>
+      QuickBooks Online company/realm ID
+    </ParamField>
+    <ParamField body="dataChangeEvent" type="object" required>
+      Data change event details
+      <Expandable title="Data Change Event">
+        <ParamField body="entities" type="array" required>
+          Array of entity change objects
+          <Expandable title="Entity Object">
+            <ParamField body="name" type="string" required>
+              Entity type (e.g., "Account", "Vendor", "Customer", "Bill", "Payment")
+            </ParamField>
+            <ParamField body="id" type="string" required>
+              QuickBooks Online entity ID
+            </ParamField>
+            <ParamField body="operation" type="string" required>
+              Operation type: "Create", "Update", or "Delete"
+            </ParamField>
+            <ParamField body="lastUpdated" type="string" required>
+              ISO 8601 timestamp of when the entity was last updated
+            </ParamField>
+          </Expandable>
+        </ParamField>
+      </Expandable>
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Response
+
+<ResponseField name="status" type="integer">
+  Always returns 202 Accepted, even if processing encounters errors
+</ResponseField>
+
+The endpoint always returns a 202 Accepted status to acknowledge receipt of the webhook, regardless of whether processing succeeds or fails. This prevents QuickBooks Online from retrying the webhook unnecessarily.
+
+<RequestExample>
+```bash cURL
+curl -X POST \
+  'https://api.fylehq.com/api/workspaces/qbo/webhook_callback/' \
+  -H 'Content-Type: application/json' \
+  -H 'intuit-signature: WEBHOOK_SIGNATURE' \
+  -d '{
+    "eventNotifications": [
+      {
+        "realmId": "123146096291789",
+        "dataChangeEvent": {
+          "entities": [
+            {
+              "name": "Account",
+              "id": "156",
+              "operation": "Update",
+              "lastUpdated": "2024-03-04T15:30:00.000Z"
+            },
+            {
+              "name": "Vendor",
+              "id": "89",
+              "operation": "Create",
+              "lastUpdated": "2024-03-04T15:31:00.000Z"
+            }
+          ]
+        }
+      }
+    ]
+  }'
+```
+
+```python Python
+import requests
+import json
+
+url = "https://api.fylehq.com/api/workspaces/qbo/webhook_callback/"
+headers = {
+    "Content-Type": "application/json",
+    "intuit-signature": "WEBHOOK_SIGNATURE"
+}
+payload = {
+    "eventNotifications": [
+        {
+            "realmId": "123146096291789",
+            "dataChangeEvent": {
+                "entities": [
+                    {
+                        "name": "Account",
+                        "id": "156",
+                        "operation": "Update",
+                        "lastUpdated": "2024-03-04T15:30:00.000Z"
+                    },
+                    {
+                        "name": "Vendor",
+                        "id": "89",
+                        "operation": "Create",
+                        "lastUpdated": "2024-03-04T15:31:00.000Z"
+                    }
+                ]
+            }
+        }
+    ]
+}
+
+response = requests.post(url, headers=headers, data=json.dumps(payload))
+print(response.status_code)
+```
+</RequestExample>
+
+<ResponseExample>
+```json 202 - Accepted
+{}
+```
+</ResponseExample>
+
+## Webhook Processing
+
+### Multi-Workspace Support
+
+The endpoint handles scenarios where multiple Fyle workspaces are connected to the same QuickBooks Online company:
+
+1. Finds all workspaces associated with the `realmId`
+2. Designates the oldest connection as the primary workspace
+3. Stores additional workspace IDs for potential future processing
+4. Creates webhook records for the primary workspace
+
+### Data Storage
+
+For each entity in the webhook payload, a `QBOWebhookIncoming` record is created with:
+
+- `workspace`: Primary workspace reference
+- `additional_workspace_ids`: Array of other workspace IDs with the same realm
+- `realm_id`: QuickBooks Online realm/company ID
+- `entity_type`: Type of entity that changed (Account, Vendor, etc.)
+- `destination_id`: QuickBooks Online entity ID
+- `operation_type`: Create, Update, or Delete
+- `last_updated_at`: Timestamp from QuickBooks Online
+- `raw_response`: Complete webhook payload for analysis
+- `created_at`: Timestamp when webhook was received
+
+### Error Handling
+
+Errors during processing are logged but do not affect the response:
+- If no workspace is found for a `realmId`, a warning is logged
+- Other processing errors are logged and the endpoint still returns 202
+- This ensures QuickBooks Online doesn't repeatedly retry failed webhooks
+
+## Entity Types
+
+Common entity types you may receive in webhooks:
+
+- **Account**: Chart of accounts changes
+- **Vendor**: Vendor updates
+- **Customer**: Customer/project changes  
+- **Employee**: Employee updates
+- **Class**: Class changes
+- **Department**: Department updates
+- **Bill**: Bill creation/updates
+- **Payment**: Payment records
+- **Purchase**: Purchase transactions
+- **Item**: Item/product changes
+- **TaxCode**: Tax code updates
+
+## Usage Notes
+
+- This endpoint is designed to be called by QuickBooks Online's webhook system
+- Webhook data is stored for analysis and future processing
+- The endpoint uses custom authentication - ensure your webhook is properly configured in QuickBooks Online
+- All webhook payloads are stored in the `raw_response` field for debugging
+- The endpoint uses bulk insert for efficiency when processing multiple entities
+- Webhook records are indexed by workspace, entity type, creation time, realm ID, and operation type for efficient querying
+- This is currently a proof-of-concept implementation for collecting webhook data
+
+## Database Schema
+
+Webhook data is stored in the `qbo_webhook_incoming` table with the following indexes:
+- `(workspace, entity_type, created_at)`
+- `(realm_id, operation_type)`
+- Individual indexes on `realm_id`, `entity_type`, `operation_type`, and `created_at`
+
+## Setting Up Webhooks
+
+To receive webhooks from QuickBooks Online:
+
+1. Configure your webhook endpoint in the QuickBooks Online developer portal
+2. Set the webhook URL to `https://your-domain.com/api/workspaces/qbo/webhook_callback/`
+3. QuickBooks Online will verify the endpoint before activating webhooks
+4. Subscribe to the entity types you want to monitor
+5. Implement webhook signature verification for security
+
+Refer to [QuickBooks Online Webhooks Documentation](https://developer.intuit.com/app/developer/qbo/docs/develop/webhooks) for more details on webhook setup and verification.

@@ -1,0 +1,274 @@
+---
+title: Tasks
+description: Track async export tasks and their status in QuickBooks Online integration
+---
+
+## Overview
+
+The Tasks API provides endpoints to track asynchronous export operations from Fyle to QuickBooks Online. Each export creates a TaskLog entry that records the task type, status, and any errors encountered during processing.
+
+## TaskLog Model
+
+The TaskLog model tracks individual export tasks.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | integer | Primary key |
+| `workspace_id` | integer | Reference to Workspace |
+| `type` | string | Task type (see Task Types below) |
+| `task_id` | string | Django Q task reference ID |
+| `expense_group_id` | integer | Reference to ExpenseGroup being exported |
+| `bill_id` | integer | Reference to created Bill (if applicable) |
+| `cheque_id` | integer | Reference to created Check (if applicable) |
+| `journal_entry_id` | integer | Reference to created JournalEntry (if applicable) |
+| `credit_card_purchase_id` | integer | Reference to created CreditCardPurchase (if applicable) |
+| `qbo_expense_id` | integer | Reference to created QBOExpense (if applicable) |
+| `bill_payment_id` | integer | Reference to created BillPayment (if applicable) |
+| `status` | string | Current task status (see Task States below) |
+| `detail` | object | Task response details and metadata |
+| `quickbooks_errors` | object | QBO error details (if any) |
+| `triggered_by` | string | Source that triggered the export (DASHBOARD_SYNC, AUTO_SYNC, etc.) |
+| `re_attempt_export` | boolean | Flag for re-attempting failed exports |
+| `stuck_export_re_attempt_count` | integer | Count of stuck export retry attempts |
+| `is_attachment_upload_failed` | boolean | Flag indicating attachment upload failure |
+| `created_at` | datetime | Task creation timestamp |
+| `updated_at` | datetime | Last update timestamp |
+
+## Task Types
+
+TaskLog records can have the following types:
+
+- `FETCH_EXPENSES` - Syncing expenses from Fyle
+- `CREATING_BILL` - Creating a bill in QBO
+- `CREATING_CHECK` - Creating a check in QBO
+- `CREATING_JOURNAL_ENTRY` - Creating a journal entry in QBO
+- `CREATING_CREDIT_CARD_PURCHASE` - Creating a credit card purchase in QBO
+- `CREATING_EXPENSE` - Creating an expense in QBO
+- `CREATING_BILL_PAYMENT` - Creating a bill payment in QBO
+
+## Task States
+
+Tasks progress through various states:
+
+- `ENQUEUED` - Task has been queued for processing
+- `IN_PROGRESS` - Task is currently being processed
+- `COMPLETE` - Task completed successfully
+- `READY` - Task is ready to be processed
+- `FAILED` - Task failed due to recoverable error (e.g., missing mappings)
+- `FATAL` - Task failed due to unrecoverable error
+
+## Endpoints
+
+### List Tasks
+
+Retrieve all tasks for a workspace with filtering options.
+
+```http
+GET /api/workspaces/{workspace_id}/tasks/all/
+```
+
+#### Path Parameters
+
+- `workspace_id` (integer, required) - The workspace ID
+
+#### Query Parameters
+
+- `type` (string, optional) - Filter by task type (exact match)
+- `type__in` (array, optional) - Filter by multiple task types
+- `expense_group_id` (integer, optional) - Filter by expense group ID (exact match)
+- `expense_group_id__in` (array, optional) - Filter by multiple expense group IDs
+- `status` (string, optional) - Filter by status (exact match)
+- `status__in` (array, optional) - Filter by multiple statuses
+- `ordering` (string, optional) - Order results by field (e.g., `-updated_at`)
+
+#### Response
+
+```json
+[
+  {
+    "id": 1234,
+    "workspace_id": 1,
+    "type": "CREATING_BILL",
+    "task_id": "abc123-def456-ghi789",
+    "expense_group_id": 567,
+    "bill_id": 890,
+    "cheque_id": null,
+    "journal_entry_id": null,
+    "credit_card_purchase_id": null,
+    "qbo_expense_id": null,
+    "bill_payment_id": null,
+    "status": "COMPLETE",
+    "detail": {
+      "Id": "145",
+      "SyncToken": "0",
+      "TxnDate": "2023-06-15",
+      "TotalAmt": 125.50,
+      "Balance": 125.50
+    },
+    "quickbooks_errors": null,
+    "triggered_by": "DASHBOARD_SYNC",
+    "re_attempt_export": false,
+    "stuck_export_re_attempt_count": 0,
+    "is_attachment_upload_failed": false,
+    "created_at": "2023-06-15T14:30:00Z",
+    "updated_at": "2023-06-15T14:31:23Z"
+  },
+  {
+    "id": 1235,
+    "workspace_id": 1,
+    "type": "CREATING_BILL",
+    "task_id": "xyz789-uvw456-rst123",
+    "expense_group_id": 568,
+    "bill_id": null,
+    "cheque_id": null,
+    "journal_entry_id": null,
+    "credit_card_purchase_id": null,
+    "qbo_expense_id": null,
+    "bill_payment_id": null,
+    "status": "FAILED",
+    "detail": {
+      "default": "default value"
+    },
+    "quickbooks_errors": {
+      "Fault": {
+        "type": "ValidationFault",
+        "Error": [
+          {
+            "code": "2500",
+            "Message": "Vendor not found",
+            "Detail": "The vendor specified does not exist"
+          }
+        ]
+      }
+    },
+    "triggered_by": "AUTO_SYNC",
+    "re_attempt_export": true,
+    "stuck_export_re_attempt_count": 0,
+    "is_attachment_upload_failed": false,
+    "created_at": "2023-06-15T15:00:00Z",
+    "updated_at": "2023-06-15T15:00:45Z"
+  }
+]
+```
+
+## Error Tracking
+
+Tasks that fail create Error records for visibility and resolution tracking.
+
+### Error Model
+
+Errors are stored separately and linked to expense groups:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | integer | Primary key |
+| `workspace_id` | integer | Reference to Workspace |
+| `type` | string | Error type (EMPLOYEE_MAPPING, CATEGORY_MAPPING, TAX_MAPPING, QBO_ERROR) |
+| `expense_group_id` | integer | Reference to ExpenseGroup |
+| `mapping_error_expense_group_ids` | array | List of affected expense group IDs |
+| `expense_attribute_id` | integer | Reference to missing ExpenseAttribute |
+| `repetition_count` | integer | Number of times this error has occurred |
+| `is_resolved` | boolean | Whether the error has been resolved |
+| `error_title` | string | Short error description |
+| `error_detail` | text | Detailed error message |
+| `is_parsed` | boolean | Whether error has been parsed |
+| `attribute_type` | string | Type of attribute causing error |
+| `article_link` | string | Link to help article |
+| `created_at` | datetime | Error creation timestamp |
+| `updated_at` | datetime | Last update timestamp |
+
+### Error Types
+
+- **EMPLOYEE_MAPPING** - Missing employee mapping
+- **CATEGORY_MAPPING** - Missing category mapping
+- **TAX_MAPPING** - Missing tax mapping  
+- **QBO_ERROR** - QuickBooks Online API error
+
+## Common Error Scenarios
+
+### Missing Employee Mapping
+
+```json
+{
+  "type": "EMPLOYEE_MAPPING",
+  "error_title": "john.doe@company.com",
+  "error_detail": "Employee mapping is missing",
+  "is_resolved": false
+}
+```
+
+**Resolution**: Create an employee mapping or enable auto-create in settings.
+
+### Missing Category Mapping
+
+```json
+{
+  "type": "CATEGORY_MAPPING",  
+  "error_title": "Office Supplies",
+  "error_detail": "Office Supplies mapping is missing",
+  "is_resolved": false
+}
+```
+
+**Resolution**: Map the category to a QBO account.
+
+### QBO Token Expired
+
+```json
+{
+  "type": "QBO_ERROR",
+  "error_title": "QuickBooks Online Connection Expired",
+  "error_detail": "Your QuickBooks Online connection had expired during the previous export. Please click 'Export' to retry exporting your expenses.",
+  "is_resolved": false
+}
+```
+
+**Resolution**: Reconnect to QuickBooks Online.
+
+### Closed Accounting Period
+
+```json
+{
+  "type": "QBO_ERROR",
+  "error_title": "ValidationFault / 6210",
+  "error_detail": "Account Period Closed, Cannot Update Through Services API",
+  "is_resolved": false
+}
+```
+
+**Resolution**: Enable "change accounting period" in settings or use a different transaction date.
+
+## Usage Examples
+
+### Get All Failed Tasks
+
+```http
+GET /api/workspaces/1/tasks/all/?status=FAILED
+```
+
+### Get Tasks for Specific Expense Groups
+
+```http
+GET /api/workspaces/1/tasks/all/?expense_group_id__in=567,568,569
+```
+
+### Get Recent Tasks
+
+```http
+GET /api/workspaces/1/tasks/all/?ordering=-updated_at
+```
+
+### Filter by Task Type
+
+```http
+GET /api/workspaces/1/tasks/all/?type__in=CREATING_BILL,CREATING_CHECK
+```
+
+## Related Resources
+
+- [Employee Mappings](/api/mappings/employee-mappings)
+- [General Mappings](/api/mappings/general-mappings)
+- [Workspace Settings](/api/workspaces/settings)
+- [Expense Groups](/api/fyle/expense-groups)

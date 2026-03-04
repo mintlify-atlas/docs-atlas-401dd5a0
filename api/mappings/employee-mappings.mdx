@@ -1,0 +1,231 @@
+---
+title: Employee Mappings
+description: Map Fyle employees to QuickBooks Online vendors, employees, or customers
+---
+
+## Overview
+
+Employee Mappings define how Fyle employees are mapped to their corresponding entities in QuickBooks Online. These mappings are essential for proper expense exports and ensure expenses are attributed to the correct individuals or vendors.
+
+## EmployeeMapping Model
+
+The EmployeeMapping model links Fyle employees to QBO entities.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | integer | Primary key |
+| `source_employee` | ForeignKey | Reference to Fyle employee (ExpenseAttribute) |
+| `destination_employee` | ForeignKey | Reference to QBO employee (DestinationAttribute) |
+| `destination_vendor` | ForeignKey | Reference to QBO vendor (DestinationAttribute) |
+| `destination_card_account` | ForeignKey | Reference to QBO card account (DestinationAttribute) |
+| `workspace_id` | integer | Reference to Workspace |
+| `created_at` | datetime | Record creation timestamp |
+| `updated_at` | datetime | Last update timestamp |
+
+<Note>
+Only one of `destination_employee`, `destination_vendor`, or `destination_card_account` should be set, depending on your workspace's employee field mapping configuration.
+</Note>
+
+## Endpoints
+
+### List Employee Mappings
+
+Retrieve all employee mappings for a workspace.
+
+```http
+GET /api/workspaces/{workspace_id}/mappings/employee_mappings/
+```
+
+#### Path Parameters
+
+- `workspace_id` (integer, required) - The workspace ID
+
+#### Query Parameters
+
+- `limit` (integer, optional) - Number of results per page (default: 50)
+- `offset` (integer, optional) - Pagination offset
+- `source_employee__value` (string, optional) - Filter by employee email
+
+#### Response
+
+```json
+{
+  "count": 45,
+  "next": "/api/workspaces/1/mappings/employee_mappings/?limit=50&offset=50",
+  "previous": null,
+  "results": [
+    {
+      "id": 123,
+      "source_employee": {
+        "id": 456,
+        "attribute_type": "EMPLOYEE",
+        "display_name": "Employee",
+        "value": "john.doe@company.com",
+        "destination_id": null,
+        "active": true,
+        "detail": {
+          "email": "john.doe@company.com",
+          "full_name": "John Doe",
+          "location": "San Francisco",
+          "department": "Engineering"
+        }
+      },
+      "destination_vendor": {
+        "id": 789,
+        "attribute_type": "VENDOR",
+        "display_name": "Vendor",
+        "value": "John Doe",
+        "destination_id": "55",
+        "active": true
+      },
+      "destination_employee": null,
+      "destination_card_account": null,
+      "workspace_id": 1,
+      "created_at": "2023-01-15T10:30:00Z",
+      "updated_at": "2023-06-20T14:45:00Z"
+    }
+  ]
+}
+```
+
+### Get Employee Mapping
+
+Retrieve a specific employee mapping by ID.
+
+```http
+GET /api/workspaces/{workspace_id}/mappings/employee_mappings/{id}/
+```
+
+#### Path Parameters
+
+- `workspace_id` (integer, required) - The workspace ID
+- `id` (integer, required) - The employee mapping ID
+
+#### Response
+
+Returns a single employee mapping object (same format as list results).
+
+### Create Employee Mapping
+
+Create a new employee mapping.
+
+```http
+POST /api/workspaces/{workspace_id}/mappings/employee_mappings/
+```
+
+#### Path Parameters
+
+- `workspace_id` (integer, required) - The workspace ID
+
+#### Request Body
+
+```json
+{
+  "source_employee": 456,
+  "destination_vendor": 789
+}
+```
+
+<Note>
+Provide only one destination field (`destination_employee`, `destination_vendor`, or `destination_card_account`) based on your configuration.
+</Note>
+
+#### Response
+
+Returns the created employee mapping object.
+
+### Update Employee Mapping
+
+Update an existing employee mapping.
+
+```http
+PUT /api/workspaces/{workspace_id}/mappings/employee_mappings/{id}/
+```
+
+#### Path Parameters
+
+- `workspace_id` (integer, required) - The workspace ID
+- `id` (integer, required) - The employee mapping ID
+
+#### Request Body
+
+```json
+{
+  "source_employee": 456,
+  "destination_vendor": 999
+}
+```
+
+#### Response
+
+Returns the updated employee mapping object.
+
+## Auto-Mapping Employees
+
+Trigger automatic employee mapping based on matching rules.
+
+```http
+POST /api/workspaces/{workspace_id}/mappings/auto_map_employees/trigger/
+```
+
+#### Path Parameters
+
+- `workspace_id` (integer, required) - The workspace ID
+
+#### Response
+
+```json
+{}
+```
+
+Status: 200 OK - Auto-mapping task has been queued
+
+<Info>
+Auto-mapping creates employee mappings by matching Fyle employees to QBO entities based on:
+- Email address
+- Employee name
+- Employee code
+
+The matching preference is configured in workspace settings under `auto_map_employees`.
+</Info>
+
+## Mapping Configuration Types
+
+Employee mappings support three destination types based on workspace configuration:
+
+### Vendor Mapping
+
+Maps Fyle employees to QBO vendors. Used when:
+- Creating bills for reimbursable expenses
+- The `employee_field_mapping` setting is set to `VENDOR`
+
+### Employee Mapping  
+
+Maps Fyle employees to QBO employees. Used when:
+- Creating checks or journal entries
+- The `employee_field_mapping` setting is set to `EMPLOYEE`
+
+### Card Account Mapping
+
+Maps Fyle employees to QBO credit card accounts. Used when:
+- Creating corporate card purchases
+- Individual card accounts are tracked per employee
+
+## Usage in Export Flow
+
+Employee mappings are validated during expense export:
+
+1. **Pre-export Validation**: System checks if employee mapping exists
+2. **Error Handling**: Missing mappings create `EMPLOYEE_MAPPING` errors
+3. **Auto-creation**: If `auto_create_destination_entity` is enabled, missing vendors/employees are automatically created
+4. **Mapping Assignment**: Export tasks use the mapped destination entity ID
+
+See the [Tasks API](/api/tasks/tasks) for error tracking related to employee mappings.
+
+## Related Resources
+
+- [General Mappings](/api/mappings/general-mappings)
+- [Tasks & Errors](/api/tasks/tasks)
+- [Workspace Settings](/api/workspaces/settings)

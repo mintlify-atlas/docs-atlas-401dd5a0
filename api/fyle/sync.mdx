@@ -1,0 +1,352 @@
+---
+title: "Syncing Expenses"
+description: "Sync expenses from Fyle and handle webhook events"
+---
+
+## Overview
+
+The Fyle QBO integration supports two methods for syncing expenses from Fyle:
+
+1. **Manual Sync** - Trigger sync on-demand via API
+2. **Webhook Sync** - Automatic sync triggered by Fyle events
+
+## POST /api/workspaces/{id}/fyle/sync_dimensions/
+
+Sync Fyle dimensions (categories, projects, employees, etc.) to the workspace. This endpoint checks if webhook sync is enabled and uses an interval-based sync approach to avoid redundant API calls.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Behavior
+
+- If webhook sync is enabled and `source_synced_at` is not null, the sync is skipped
+- Otherwise, publishes a message to the worker queue to check sync interval and sync dimensions
+- Syncs categories, projects, cost centers, employees, and other expense attributes
+
+### Response
+
+Returns HTTP 200 on successful initiation. The sync runs asynchronously.
+
+## POST /api/workspaces/{id}/fyle/refresh_dimensions/
+
+Force refresh all Fyle dimensions for the workspace, bypassing interval checks.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Response
+
+Returns HTTP 200 on successful initiation. The refresh runs asynchronously.
+
+## POST /api/workspaces/{id}/fyle/exports/
+
+Webhook endpoint for receiving Fyle events. This endpoint has **no authentication** and validates requests using the workspace ID and org ID.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Request Body
+
+<ParamField body="action" type="string" required>
+  The webhook action type
+</ParamField>
+
+<ParamField body="resource" type="string" required>
+  The resource type (e.g., EXPENSE, REPORT, ORG_SETTING)
+</ParamField>
+
+<ParamField body="data" type="object" required>
+  Event data payload
+  
+  <Expandable title="Data Object">
+    <ParamField body="org_id" type="string" required>
+      Fyle organization ID (used for request validation)
+    </ParamField>
+    
+    <ParamField body="id" type="string">
+      Resource ID (report ID, expense ID, etc.)
+    </ParamField>
+    
+    <ParamField body="state" type="string">
+      Current state of the resource
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Supported Webhook Actions
+
+#### Report State Changes
+
+**Actions:** `ADMIN_APPROVED`, `APPROVED`, `STATE_CHANGE_PAYMENT_PROCESSING`, `PAID`
+
+Triggers expense import and export when a report reaches an exportable state.
+
+**Workflow:**
+1. Validates workspace and org ID match
+2. Imports expenses from the report
+3. Creates expense groups based on workspace settings
+4. Exports to QuickBooks if real-time export is enabled
+
+#### Direct Export
+
+**Action:** `ACCOUNTING_EXPORT_INITIATED`
+
+Handles direct export requests from Fyle (e.g., user clicking "Export to QuickBooks" in Fyle).
+
+**Workflow:**
+1. Imports all expenses from the report (both PERSONAL and CCC)
+2. Creates expense groups
+3. Immediately exports to QuickBooks
+
+#### Expense Updated After Approval
+
+**Action:** `UPDATED_AFTER_APPROVAL`  
+**Resource:** `EXPENSE`
+
+Updates non-exported expenses when changes are made in Fyle after approval.
+
+#### Expense Added to Report
+
+**Action:** `ADDED_TO_REPORT`  
+**Resource:** `EXPENSE`
+
+Handles expenses being added to a report. Deletes any non-exported expense groups for the report since the report transitions to SUBMITTED state (not exportable).
+
+#### Expense Ejected from Report
+
+**Action:** `EJECTED_FROM_REPORT`  
+**Resource:** `EXPENSE`
+
+Removes expenses from their expense group when ejected from a report (only for non-exported groups).
+
+#### Organization Settings Updated
+
+**Action:** `UPDATED`  
+**Resource:** `ORG_SETTING`
+
+Syncs organization setting changes from Fyle.
+
+#### Attribute Changes
+
+**Actions:** `CREATED`, `UPDATED`, `DELETED`  
+**Resources:** Categories, projects, cost centers, etc.
+
+Processes attribute changes via webhook when webhook sync is enabled.
+
+### Response
+
+Returns HTTP 200 for all valid webhook requests.
+
+## Sync Process Flow
+
+### Manual Sync Flow
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API
+    participant Worker
+    participant Fyle
+    participant Database
+    
+    Client->>API: POST /sync_dimensions/
+    API->>Worker: Queue dimension sync
+    API-->>Client: 200 OK
+    
+    Worker->>Fyle: Fetch categories
+    Worker->>Fyle: Fetch projects
+    Worker->>Fyle: Fetch employees
+    Worker->>Database: Store attributes
+    
+    Client->>API: POST /expense_groups/sync/
+    API->>Worker: Queue expense sync
+    API-->>Client: 200 OK
+    
+    Worker->>Fyle: Fetch expenses
+    Worker->>Database: Create expense objects
+    Worker->>Database: Create expense groups
+```
+
+### Webhook Sync Flow
+
+```mermaid
+sequenceDiagram
+    participant Fyle
+    participant API
+    participant Worker
+    participant QBO
+    
+    Fyle->>API: POST /exports/ (APPROVED)
+    API->>API: Validate org_id & workspace_id
+    API->>Worker: Queue expense import
+    API-->>Fyle: 200 OK
+    
+    Worker->>Fyle: Fetch report expenses
+    Worker->>Worker: Apply expense filters
+    Worker->>Worker: Group expenses
+    
+    alt Real-time export enabled
+        Worker->>QBO: Export expense groups
+        Worker->>Fyle: Update export status
+    end
+```
+
+## Expense Filtering During Sync
+
+When syncing expenses, the system automatically filters based on:
+
+1. **Expense State** - Only imports expenses in configured states (e.g., PAID, PAYMENT_PROCESSING)
+2. **Fund Source** - Filters by PERSONAL or CCC based on workspace settings
+3. **Custom Filters** - Applies workspace-specific expense filters
+4. **Credit Expenses** - Optionally filters out negative amounts based on settings
+5. **Configuration** - Skips expenses if export settings are not configured
+
+### Skipped Expenses
+
+Expenses may be skipped during sync for several reasons:
+
+- Negative amount (when `import_card_credits` is false)
+- Reimbursable expenses when reimbursable export is not configured
+- CCC expenses when CCC export is not configured
+- Fails custom expense filters
+- Already exported
+
+Skipped expenses are marked with `is_skipped=true` and reported back to Fyle.
+
+## Expense States
+
+### Reimbursable Expenses
+
+Configurable via `expense_state` in Expense Group Settings:
+
+- `PAYMENT_PROCESSING` - Expenses approved and awaiting payment
+- `PAID` - Expenses that have been reimbursed
+
+### Corporate Card Expenses
+
+Configurable via `ccc_expense_state` in Expense Group Settings:
+
+- `APPROVED` - Expenses approved by manager
+- `PAID` - Card expenses that have been paid
+- `PAYMENT_PROCESSING` - Expenses awaiting payment
+
+## Real-Time Export
+
+When real-time export is enabled (via Workspace Schedule settings):
+
+1. Webhook triggers expense import
+2. Expenses are grouped based on settings
+3. Expense groups are immediately queued for export
+4. Export happens asynchronously in background worker
+5. Export status is synced back to Fyle
+
+**Note:** Real-time export only works for state change webhooks, not for manual syncs.
+
+<RequestExample>
+
+```bash Sync Dimensions
+curl --request POST \
+  --url 'https://api.fylehq.com/api/workspaces/1/fyle/sync_dimensions/' \
+  --header 'Authorization: Bearer <token>'
+```
+
+```bash Refresh Dimensions
+curl --request POST \
+  --url 'https://api.fylehq.com/api/workspaces/1/fyle/refresh_dimensions/' \
+  --header 'Authorization: Bearer <token>'
+```
+
+```bash Webhook Example
+curl --request POST \
+  --url 'https://api.fylehq.com/api/workspaces/1/fyle/exports/' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "action": "APPROVED",
+    "resource": "REPORT",
+    "data": {
+      "id": "rpGVKiLmvN4O",
+      "org_id": "orHVw3ikkCxJ",
+      "state": "APPROVED"
+    }
+  }'
+```
+
+```python Python
+import requests
+
+# Sync dimensions
+url = "https://api.fylehq.com/api/workspaces/1/fyle/sync_dimensions/"
+headers = {"Authorization": "Bearer <token>"}
+response = requests.post(url, headers=headers)
+
+# Webhook handler (simulated)
+webhook_url = "https://api.fylehq.com/api/workspaces/1/fyle/exports/"
+webhook_data = {
+    "action": "APPROVED",
+    "resource": "REPORT",
+    "data": {
+        "id": "rpGVKiLmvN4O",
+        "org_id": "orHVw3ikkCxJ",
+        "state": "APPROVED"
+    }
+}
+webhook_response = requests.post(webhook_url, json=webhook_data)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Success Response
+{
+  // All sync endpoints return 200 OK with empty body
+}
+```
+
+</ResponseExample>
+
+## Error Handling
+
+### Invalid Token Errors
+
+If Fyle credentials are invalid or expired:
+- Task log status set to `FAILED`
+- Error message: "Invalid Fyle credentials"
+- User must reconnect Fyle account
+
+### Missing Credentials
+
+If Fyle credentials are not found:
+- Task log status set to `FAILED`
+- Error message: "Fyle credentials do not exist in workspace"
+
+### Missing Configuration
+
+If workspace general settings are not configured:
+- Task log status set to `FAILED`
+- Error message: "Workspace general settings do not exist in workspace"
+- User must complete workspace setup
+
+### Webhook Validation Errors
+
+If workspace ID and org ID don't match:
+- Returns `ValidationError` with message "Workspace mismatch"
+- Request is rejected
+
+## Best Practices
+
+1. **Enable Webhook Sync** - Provides real-time updates and reduces API calls
+2. **Configure Expense Filters** - Filter unwanted expenses before they're grouped
+3. **Set Appropriate States** - Match expense states to your approval workflow
+4. **Enable Real-Time Export** - For immediate QuickBooks synchronization
+5. **Monitor Task Logs** - Track sync and export status via task logs
+6. **Handle Webhooks Idempotently** - Webhook endpoints may receive duplicate events

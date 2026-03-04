@@ -1,0 +1,78 @@
+---
+title: Installation
+description: Get started with setting up the Fyle QBO API locally
+---
+
+## Prerequisites
+
+Before you begin, ensure you have the following installed:
+
+- **Docker Desktop**: Download and install Docker Desktop for your operating system
+  - Mac: [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop)
+  - Linux: Install Docker according to your distribution
+- **Git**: For cloning the repository
+- **Python 3.10**: Required for development (included in Docker image)
+
+## Clone the Repository
+
+Clone the Fyle QBO API repository to your local machine:
+
+```bash
+git clone <repository-url>
+cd fyle-qbo-api
+```
+
+## Initialize Git Submodules
+
+The project uses the `fyle_integrations_imports` submodule. Initialize and update it:
+
+```bash
+git submodule init
+git submodule update
+```
+
+<Note>
+The submodule is required for the application to work correctly. Make sure to run these commands after cloning the repository.
+</Note>
+
+## Configure Docker Compose
+
+Copy the Docker Compose template file and configure it with your settings:
+
+```bash
+cp docker-compose.yml.template docker-compose.yml
+```
+
+After copying, edit `docker-compose.yml` to add your environment variables and secrets.
+
+<Warning>
+Never commit your `docker-compose.yml` file with secrets to version control. The `.gitignore` file should exclude it.
+</Warning>
+
+## Next Steps
+
+After completing the installation:
+
+1. [Configure Environment Variables](/setup/environment-variables) - Set up all required environment variables
+2. [Set Up Docker](/setup/docker) - Build and run the Docker containers
+
+## Pre-commit Hooks (Optional)
+
+For development, you can set up pre-commit hooks to ensure code quality:
+
+```bash
+# Install pre-commit (version 3.3.1 or higher)
+brew install pre-commit
+
+# Set up pre-commit hooks
+pre-commit install --install-hooks
+
+# Run on all files
+pre-commit run --all-files
+```
+
+To skip pre-commit hooks in emergencies:
+
+```bash
+git commit --no-verify -m "Commit message"
+```

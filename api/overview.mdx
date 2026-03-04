@@ -1,0 +1,201 @@
+---
+title: API Overview
+description: Overview of the Fyle QBO API structure, versioning, and response formats
+---
+
+## Base URL Structure
+
+The Fyle QBO API is organized around REST principles and uses standard HTTP response codes. All API endpoints are prefixed with `/api/`.
+
+### API Versions
+
+The API supports two versions:
+
+- **v1 (Legacy)**: Endpoints at `/api/workspaces/`
+- **v2 (Current)**: Endpoints at `/api/v2/workspaces/`
+
+The v2 API provides improved resource organization and additional features. We recommend using v2 for all new integrations.
+
+### Main Endpoint Groups
+
+```
+POST   /api/auth/                      # Authentication endpoints
+GET    /api/workspaces/                # Workspace management (v1)
+GET    /api/v2/workspaces/             # Workspace management (v2)
+GET    /api/user/                      # User profile endpoints
+POST   /internal_api/                  # Internal API endpoints
+```
+
+## Response Format
+
+All API responses are returned in JSON format with appropriate HTTP status codes.
+
+### Successful Response
+
+```json
+{
+  "id": 1,
+  "name": "Example Workspace",
+  "org_id": "orAbCdEfGhIj",
+  "created_at": "2024-01-15T10:30:00Z"
+}
+```
+
+### Error Response
+
+```json
+{
+  "message": "Quickbooks Online credentials not found"
+}
+```
+
+### List Response with Pagination
+
+List endpoints support pagination using limit/offset parameters:
+
+```json
+{
+  "count": 100,
+  "next": "https://api.example.com/api/v2/workspaces/?limit=100&offset=100",
+  "previous": null,
+  "results": [
+    {
+      "id": 1,
+      "name": "Workspace 1"
+    },
+    {
+      "id": 2,
+      "name": "Workspace 2"
+    }
+  ]
+}
+```
+
+## Pagination
+
+The API uses limit/offset pagination with a default page size of 100 items.
+
+### Query Parameters
+
+- `limit`: Number of results to return per page (default: 100)
+- `offset`: Number of results to skip
+
+### Example
+
+```bash
+GET /api/v2/workspaces/1/errors/?limit=50&offset=100
+```
+
+## Rate Limiting
+
+The API implements per-user, per-path rate limiting to ensure fair usage and system stability.
+
+### Rate Limit Rules
+
+- **Limit**: 30 requests per second
+- **Scope**: Per authenticated user, per API path
+- **Unauthenticated requests**: Not rate-limited
+
+### How Rate Limiting Works
+
+The rate limit is calculated based on:
+1. The authenticated user's ID
+2. The normalized API path (slashes replaced with underscores)
+
+For example:
+- Path `/api/workspaces/1/settings/general/` becomes `api_workspaces_1_settings_general`
+- Each user can make 30 requests per second to this specific path
+- Requests to different paths have separate rate limits
+
+### Rate Limit Headers
+
+When you make an API request, the response includes rate limit information:
+
+```
+X-RateLimit-Limit: 30
+X-RateLimit-Remaining: 25
+X-RateLimit-Reset: 1640000001
+```
+
+### Rate Limit Exceeded
+
+When the rate limit is exceeded, the API returns:
+
+```
+HTTP/1.1 429 Too Many Requests
+Retry-After: 1
+
+{
+  "detail": "Request was throttled. Expected available in 1 second."
+}
+```
+
+## HTTP Status Codes
+
+The API uses standard HTTP status codes:
+
+| Code | Description |
+|------|-------------|
+| 200  | Success |
+| 201  | Created |
+| 400  | Bad Request - Invalid parameters or missing required fields |
+| 401  | Unauthorized - Invalid or missing authentication token |
+| 403  | Forbidden - Insufficient permissions |
+| 404  | Not Found - Resource doesn't exist |
+| 429  | Too Many Requests - Rate limit exceeded |
+| 500  | Internal Server Error |
+
+## Filtering
+
+Many list endpoints support filtering using Django Filter Backend. Check individual endpoint documentation for available filters.
+
+### Example
+
+```bash
+GET /api/v2/workspaces/1/errors/?type=ACCOUNTING_INTEGRATION_ERROR&is_resolved=false
+```
+
+## API Endpoints by Module
+
+### Workspace Management (v1)
+
+```
+POST   /api/workspaces/
+GET    /api/workspaces/{workspace_id}/
+PATCH  /api/workspaces/{workspace_id}/
+GET    /api/workspaces/{workspace_id}/token_health/
+GET    /api/workspaces/{workspace_id}/export_detail/
+GET    /api/workspaces/{workspace_id}/settings/general/
+POST   /api/workspaces/{workspace_id}/settings/general/
+POST   /api/workspaces/{workspace_id}/connect_qbo/authorization_code/
+GET    /api/workspaces/{workspace_id}/credentials/qbo/
+POST   /api/workspaces/{workspace_id}/exports/trigger/
+GET    /api/workspaces/{workspace_id}/admins/
+```
+
+### Workspace Management (v2)
+
+```
+GET    /api/v2/workspaces/{workspace_id}/export_settings/
+POST   /api/v2/workspaces/{workspace_id}/export_settings/
+GET    /api/v2/workspaces/{workspace_id}/map_employees/
+POST   /api/v2/workspaces/{workspace_id}/map_employees/
+GET    /api/v2/workspaces/{workspace_id}/import_settings/
+POST   /api/v2/workspaces/{workspace_id}/import_settings/
+GET    /api/v2/workspaces/{workspace_id}/advanced_configurations/
+POST   /api/v2/workspaces/{workspace_id}/advanced_configurations/
+GET    /api/v2/workspaces/{workspace_id}/clone_settings/
+POST   /api/v2/workspaces/{workspace_id}/clone_settings/
+GET    /api/v2/workspaces/{workspace_id}/errors/
+```
+
+### User Endpoints
+
+```
+GET    /api/user/clone_settings/exists/
+```
+
+## Next Steps
+
+- [Authentication](/api/authentication) - Learn how to authenticate with the API
+- [Workspaces](/api/workspaces/workspaces) - Manage workspace resources

@@ -1,0 +1,160 @@
+---
+title: "Sync Dimensions"
+api: "POST /api/workspaces/{workspace_id}/qbo/sync_dimensions/"
+description: "Trigger a sync of QuickBooks Online dimensions with interval checking"
+---
+
+This endpoint triggers a synchronization of QuickBooks Online dimensions (accounts, classes, departments, vendors, employees, etc.) to the Fyle integration. The sync operation checks if sufficient time has passed since the last sync before proceeding.
+
+## Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The unique identifier of the workspace
+</ParamField>
+
+## Request Body
+
+No request body is required for this endpoint.
+
+## Response
+
+<ResponseField name="status" type="string">
+  Status code 200 indicates the sync job has been queued successfully
+</ResponseField>
+
+<RequestExample>
+```bash cURL
+curl -X POST \
+  'https://api.fylehq.com/api/workspaces/123/qbo/sync_dimensions/' \
+  -H 'Authorization: Bearer YOUR_ACCESS_TOKEN'
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/workspaces/123/qbo/sync_dimensions/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN"
+}
+
+response = requests.post(url, headers=headers)
+print(response.status_code)
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 - Success
+{}
+```
+
+```json 400 - Invalid Workspace or Credentials
+{
+  "message": "Workspace with this id does not exist"
+}
+```
+
+```json 400 - Missing QBO Credentials
+{
+  "message": "No active QBO credentials found for workspace"
+}
+```
+</ResponseExample>
+
+## Behavior
+
+1. **Validation**: The endpoint first validates that:
+   - The workspace exists
+   - Active QuickBooks Online credentials are configured for the workspace
+
+2. **Job Queuing**: If validation passes, a background job is queued to:
+   - Check if the minimum interval since last sync has elapsed
+   - If interval check passes, sync the following dimensions:
+     - Chart of Accounts
+     - Classes
+     - Departments
+     - Customers
+     - Vendors
+     - Employees
+     - Tax Codes
+     - Bank Accounts
+     - Credit Card Accounts
+
+3. **Asynchronous Processing**: The sync operation runs asynchronously via RabbitMQ message queue. The endpoint returns immediately after queuing the job.
+
+## Sync Interval
+
+To prevent excessive API calls to QuickBooks Online, this endpoint implements an interval check. If a sync was recently performed, the job may skip the actual sync operation. Use the [Refresh Dimensions](/api/qbo/sync-dimensions#refresh-dimensions) endpoint if you need to force an immediate sync.
+
+---
+
+## Refresh Dimensions
+
+<ParamField path="api" type="POST">
+  /api/workspaces/{workspace_id}/qbo/refresh_dimensions/
+</ParamField>
+
+Trigger an immediate refresh of QuickBooks Online dimensions without interval checking.
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The unique identifier of the workspace
+</ParamField>
+
+### Request Body
+
+No request body is required for this endpoint.
+
+### Response
+
+Returns a 200 status code when the refresh job is successfully queued.
+
+### Request Example
+
+```bash cURL
+curl -X POST \
+  'https://api.fylehq.com/api/workspaces/123/qbo/refresh_dimensions/' \
+  -H 'Authorization: Bearer YOUR_ACCESS_TOKEN'
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/workspaces/123/qbo/refresh_dimensions/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN"
+}
+
+response = requests.post(url, headers=headers)
+print(response.status_code)
+```
+
+### Response Example
+
+```json 200 - Success
+{}
+```
+
+### Behavior
+
+This endpoint works similarly to `sync_dimensions/` but skips the interval check, forcing an immediate sync of all QuickBooks Online dimensions. Use this when:
+- You've made changes in QuickBooks Online and need them reflected immediately
+- You're troubleshooting sync issues
+- You need to ensure the latest data before creating mappings
+
+## Usage Notes
+
+- Both endpoints require valid QuickBooks Online credentials to be configured for the workspace
+- The sync process is asynchronous - the endpoint returns immediately while sync continues in the background
+- To check if sync is complete, query the destination attributes endpoints (vendors, employees, destination_attributes)
+- If sync fails due to QuickBooks Online API errors, check the workspace token health endpoint
+- Use `sync_dimensions/` for regular periodic syncs
+- Use `refresh_dimensions/` when you need immediate data updates
+- Both endpoints publish jobs to RabbitMQ for processing by background workers
+
+## Worker Actions
+
+- **sync_dimensions/**: Publishes `CHECK_INTERVAL_AND_SYNC_QUICKBOOKS_DIMENSION` action
+- **refresh_dimensions/**: Publishes `SYNC_QUICKBOOKS_DIMENSION` action
+
+Both use the `IMPORT` routing key for the message queue.

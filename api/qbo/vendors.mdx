@@ -1,0 +1,160 @@
+---
+title: "Sync Vendors"
+api: "GET /api/workspaces/{workspace_id}/qbo/vendors/"
+description: "Retrieve vendors from QuickBooks Online for a specific workspace"
+---
+
+This endpoint retrieves vendor data from QuickBooks Online that has been synced to the Fyle integration. Vendors are used for mapping Fyle employees to QuickBooks Online entities when exporting reimbursable expenses.
+
+## Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The unique identifier of the workspace
+</ParamField>
+
+## Query Parameters
+
+<ParamField query="value__icontains" type="string">
+  Filter vendors by name (case-insensitive partial match)
+</ParamField>
+
+<ParamField query="attribute_type" type="string">
+  Filter by attribute type. Use `VENDOR` for vendors
+</ParamField>
+
+<ParamField query="attribute_type__in" type="string">
+  Filter by multiple attribute types (comma-separated)
+</ParamField>
+
+<ParamField query="active" type="boolean">
+  Filter by active status. Set to `true` to retrieve only active vendors
+</ParamField>
+
+<ParamField query="ordering" type="string">
+  Sort results by field. Use `value` to sort by vendor name. Prefix with `-` for descending order
+</ParamField>
+
+## Response
+
+Returns a paginated list of destination attributes representing QuickBooks Online vendors.
+
+<ResponseField name="count" type="integer">
+  Total number of vendors matching the filter criteria
+</ResponseField>
+
+<ResponseField name="next" type="string">
+  URL for the next page of results (null if no more pages)
+</ResponseField>
+
+<ResponseField name="previous" type="string">
+  URL for the previous page of results (null if on first page)
+</ResponseField>
+
+<ResponseField name="results" type="array">
+  Array of vendor objects
+  <Expandable title="Vendor Object">
+    <ResponseField name="id" type="integer">
+      Unique identifier for the destination attribute
+    </ResponseField>
+    <ResponseField name="attribute_type" type="string">
+      Type of attribute (e.g., "VENDOR")
+    </ResponseField>
+    <ResponseField name="display_name" type="string">
+      Display name for the attribute type
+    </ResponseField>
+    <ResponseField name="value" type="string">
+      Vendor name
+    </ResponseField>
+    <ResponseField name="destination_id" type="string">
+      QuickBooks Online vendor ID
+    </ResponseField>
+    <ResponseField name="active" type="boolean">
+      Whether the vendor is active in QuickBooks Online
+    </ResponseField>
+    <ResponseField name="detail" type="object">
+      Additional vendor details from QuickBooks Online
+    </ResponseField>
+    <ResponseField name="created_at" type="string">
+      Timestamp when the vendor was first synced
+    </ResponseField>
+    <ResponseField name="updated_at" type="string">
+      Timestamp when the vendor was last updated
+    </ResponseField>
+    <ResponseField name="workspace" type="integer">
+      Workspace ID this vendor belongs to
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+```bash cURL
+curl -X GET \
+  'https://api.fylehq.com/api/workspaces/123/qbo/vendors/?attribute_type=VENDOR&active=true' \
+  -H 'Authorization: Bearer YOUR_ACCESS_TOKEN'
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/workspaces/123/qbo/vendors/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN"
+}
+params = {
+    "attribute_type": "VENDOR",
+    "active": True
+}
+
+response = requests.get(url, headers=headers, params=params)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 - Success
+{
+  "count": 2,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 1234,
+      "attribute_type": "VENDOR",
+      "display_name": "Vendor",
+      "value": "Acme Corporation",
+      "destination_id": "89",
+      "active": true,
+      "detail": {
+        "email": "vendor@acme.com",
+        "fully_qualified_name": "Acme Corporation"
+      },
+      "created_at": "2024-01-15T10:30:00Z",
+      "updated_at": "2024-03-01T14:20:00Z",
+      "workspace": 123
+    },
+    {
+      "id": 1235,
+      "attribute_type": "VENDOR",
+      "display_name": "Vendor",
+      "value": "Tech Supplies Inc",
+      "destination_id": "102",
+      "active": true,
+      "detail": {
+        "email": "billing@techsupplies.com",
+        "fully_qualified_name": "Tech Supplies Inc"
+      },
+      "created_at": "2024-02-10T09:15:00Z",
+      "updated_at": "2024-02-28T11:45:00Z",
+      "workspace": 123
+    }
+  ]
+}
+```
+</ResponseExample>
+
+## Usage Notes
+
+- Vendors are automatically synced from QuickBooks Online when you run the sync dimensions endpoint
+- Use the `value__icontains` parameter to search for vendors by name
+- The `destination_id` field contains the QuickBooks Online vendor ID needed for creating mappings
+- This is a read-only endpoint - vendors are synced from QuickBooks Online and cannot be created through this API

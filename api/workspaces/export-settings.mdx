@@ -1,0 +1,286 @@
+---
+title: Export Settings
+description: Configure how expenses are exported from Fyle to QuickBooks Online
+---
+
+## Overview
+
+Export Settings control how expenses are exported from Fyle to QuickBooks Online, including export types, grouping, date configuration, and default account mappings.
+
+## Get Export Settings
+
+Retrieve current export settings for a workspace.
+
+<CodeGroup>
+```bash GET /api/v2/workspaces/{workspace_id}/export_settings/
+curl -X GET https://api.fylehq.com/qbo/api/v2/workspaces/123/export_settings/ \
+  -H "Authorization: Bearer <access_token>"
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Response
+
+<ResponseField name="workspace_id" type="integer" required>
+  Workspace identifier
+</ResponseField>
+
+<ResponseField name="workspace_general_settings" type="object" required>
+  General export configuration
+  
+  <Expandable title="properties">
+    <ResponseField name="reimbursable_expenses_object" type="string">
+      Export type: BILL, EXPENSE, CHECK, JOURNAL ENTRY
+    </ResponseField>
+    
+    <ResponseField name="corporate_credit_card_expenses_object" type="string">
+      Export type: BILL, CREDIT CARD PURCHASE, JOURNAL ENTRY, DEBIT CARD EXPENSE
+    </ResponseField>
+    
+    <ResponseField name="name_in_journal_entry" type="string">
+      Name format for journal entries: MERCHANT or EMPLOYEE
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="expense_group_settings" type="object" required>
+  Expense grouping and date configuration
+  
+  <Expandable title="properties">
+    <ResponseField name="reimbursable_expense_group_fields" type="array">
+      Fields to group reimbursable expenses by (e.g., ["employee_email", "report_id", "fund_source"])
+    </ResponseField>
+    
+    <ResponseField name="corporate_credit_card_expense_group_fields" type="array">
+      Fields to group CCC expenses by
+    </ResponseField>
+    
+    <ResponseField name="expense_state" type="string">
+      State for reimbursable expense export: PAYMENT_PROCESSING, PAID
+    </ResponseField>
+    
+    <ResponseField name="ccc_expense_state" type="string">
+      State for CCC expense export: APPROVED, PAID, PAYMENT_PROCESSING
+    </ResponseField>
+    
+    <ResponseField name="reimbursable_export_date_type" type="string">
+      Date to use: current_date, approved_at, spent_at, verified_at, last_spent_at, posted_at
+    </ResponseField>
+    
+    <ResponseField name="ccc_export_date_type" type="string">
+      Date to use for CCC expenses
+    </ResponseField>
+    
+    <ResponseField name="split_expense_grouping" type="string">
+      Line item handling: SINGLE_LINE_ITEM or MULTIPLE_LINE_ITEM
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="general_mappings" type="object" required>
+  Default account mappings
+  
+  <Expandable title="properties">
+    <ResponseField name="accounts_payable" type="object">
+      Accounts payable account for bills
+      <Expandable title="structure">
+        <ResponseField name="id" type="string">QBO account ID</ResponseField>
+        <ResponseField name="name" type="string">QBO account name</ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="qbo_expense_account" type="object" required>
+      Default expense account
+    </ResponseField>
+    
+    <ResponseField name="bank_account" type="object" required>
+      Bank account for checks/expenses
+    </ResponseField>
+    
+    <ResponseField name="default_ccc_account" type="object" required>
+      Default credit card account
+    </ResponseField>
+    
+    <ResponseField name="default_debit_card_account" type="object" required>
+      Default debit card account
+    </ResponseField>
+    
+    <ResponseField name="default_ccc_vendor" type="object" required>
+      Default vendor for CCC expenses
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseExample>
+```json Response
+{
+  "workspace_id": 123,
+  "workspace_general_settings": {
+    "reimbursable_expenses_object": "BILL",
+    "corporate_credit_card_expenses_object": "CREDIT CARD PURCHASE",
+    "name_in_journal_entry": "EMPLOYEE"
+  },
+  "expense_group_settings": {
+    "reimbursable_expense_group_fields": [
+      "employee_email",
+      "report_id",
+      "fund_source"
+    ],
+    "corporate_credit_card_expense_group_fields": [
+      "employee_email",
+      "report_id",
+      "fund_source"
+    ],
+    "expense_state": "PAYMENT_PROCESSING",
+    "ccc_expense_state": "PAID",
+    "reimbursable_export_date_type": "current_date",
+    "ccc_export_date_type": "spent_at",
+    "split_expense_grouping": "MULTIPLE_LINE_ITEM"
+  },
+  "general_mappings": {
+    "accounts_payable": {
+      "id": "35",
+      "name": "Accounts Payable (A/P)"
+    },
+    "qbo_expense_account": {
+      "id": "80",
+      "name": "Miscellaneous"
+    },
+    "bank_account": {
+      "id": "35",
+      "name": "Checking"
+    },
+    "default_ccc_account": {
+      "id": "42",
+      "name": "Mastercard"
+    },
+    "default_debit_card_account": {
+      "id": "43",
+      "name": "Visa Debit"
+    },
+    "default_ccc_vendor": {
+      "id": "60",
+      "name": "Credit Card Misc"
+    }
+  }
+}
+```
+</ResponseExample>
+
+---
+
+## Update Export Settings
+
+Update export settings configuration.
+
+<CodeGroup>
+```bash PUT /api/v2/workspaces/{workspace_id}/export_settings/
+curl -X PUT https://api.fylehq.com/qbo/api/v2/workspaces/123/export_settings/ \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workspace_general_settings": {
+      "reimbursable_expenses_object": "BILL",
+      "corporate_credit_card_expenses_object": "CREDIT CARD PURCHASE",
+      "name_in_journal_entry": "EMPLOYEE"
+    },
+    "expense_group_settings": {
+      "reimbursable_expense_group_fields": ["employee_email", "report_id"],
+      "corporate_credit_card_expense_group_fields": ["employee_email", "report_id"],
+      "expense_state": "PAYMENT_PROCESSING",
+      "ccc_expense_state": "PAID",
+      "reimbursable_export_date_type": "current_date",
+      "ccc_export_date_type": "spent_at",
+      "split_expense_grouping": "MULTIPLE_LINE_ITEM"
+    },
+    "general_mappings": {
+      "accounts_payable": {"id": "35", "name": "Accounts Payable (A/P)"},
+      "qbo_expense_account": {"id": "80", "name": "Miscellaneous"},
+      "bank_account": {"id": "35", "name": "Checking"},
+      "default_ccc_account": {"id": "42", "name": "Mastercard"},
+      "default_debit_card_account": {"id": "43", "name": "Visa Debit"},
+      "default_ccc_vendor": {"id": "60", "name": "Credit Card Misc"}
+    }
+  }'
+```
+</CodeGroup>
+
+### Authentication
+
+Requires: **Bearer Token**
+
+### Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The workspace ID
+</ParamField>
+
+### Request Body
+
+All three sections are required:
+
+<ParamField body="workspace_general_settings" type="object" required>
+  Export type configuration
+</ParamField>
+
+<ParamField body="expense_group_settings" type="object" required>
+  Grouping and date settings
+</ParamField>
+
+<ParamField body="general_mappings" type="object" required>
+  Default account mappings
+</ParamField>
+
+### Response
+
+Returns the updated export settings object.
+
+### Side Effects
+
+- If `onboarding_state` is "EXPORT_SETTINGS", it will be updated to "IMPORT_SETTINGS"
+- If CCC expenses object is not "BILL", corporate card mapping is enabled
+- Triggers background jobs to update related configurations
+
+---
+
+## Validation Rules
+
+<Warning>
+  All three sections (workspace_general_settings, expense_group_settings, general_mappings) must be provided in the update request.
+</Warning>
+
+<Info>
+  Default values are applied automatically:
+  - If grouping fields are empty, defaults to `["employee_email", "report_id", "fund_source"]`
+  - If export date type is empty, defaults to `"current_date"`
+  - `import_card_credits` is auto-enabled based on export type selection
+</Info>
+
+---
+
+## Error Codes
+
+<ResponseField name="400" type="error">
+  Bad Request - Missing required fields or invalid configuration
+</ResponseField>
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing authentication token
+</ResponseField>
+
+<ResponseField name="404" type="error">
+  Not Found - Workspace not found
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Internal Server Error - Server-side error occurred
+</ResponseField>

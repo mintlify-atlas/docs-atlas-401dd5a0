@@ -1,0 +1,161 @@
+---
+title: "Sync Employees"
+api: "GET /api/workspaces/{workspace_id}/qbo/employees/"
+description: "Retrieve employees from QuickBooks Online for a specific workspace"
+---
+
+This endpoint retrieves employee data from QuickBooks Online that has been synced to the Fyle integration. Employees are used for mapping Fyle employees to QuickBooks Online entities when exporting expenses.
+
+## Path Parameters
+
+<ParamField path="workspace_id" type="integer" required>
+  The unique identifier of the workspace
+</ParamField>
+
+## Query Parameters
+
+<ParamField query="value__icontains" type="string">
+  Filter employees by name (case-insensitive partial match)
+</ParamField>
+
+<ParamField query="attribute_type" type="string">
+  Filter by attribute type. Use `EMPLOYEE` for employees
+</ParamField>
+
+<ParamField query="attribute_type__in" type="string">
+  Filter by multiple attribute types (comma-separated)
+</ParamField>
+
+<ParamField query="active" type="boolean">
+  Filter by active status. Set to `true` to retrieve only active employees
+</ParamField>
+
+<ParamField query="ordering" type="string">
+  Sort results by field. Use `value` to sort by employee name. Prefix with `-` for descending order
+</ParamField>
+
+## Response
+
+Returns a paginated list of destination attributes representing QuickBooks Online employees.
+
+<ResponseField name="count" type="integer">
+  Total number of employees matching the filter criteria
+</ResponseField>
+
+<ResponseField name="next" type="string">
+  URL for the next page of results (null if no more pages)
+</ResponseField>
+
+<ResponseField name="previous" type="string">
+  URL for the previous page of results (null if on first page)
+</ResponseField>
+
+<ResponseField name="results" type="array">
+  Array of employee objects
+  <Expandable title="Employee Object">
+    <ResponseField name="id" type="integer">
+      Unique identifier for the destination attribute
+    </ResponseField>
+    <ResponseField name="attribute_type" type="string">
+      Type of attribute (e.g., "EMPLOYEE")
+    </ResponseField>
+    <ResponseField name="display_name" type="string">
+      Display name for the attribute type
+    </ResponseField>
+    <ResponseField name="value" type="string">
+      Employee name
+    </ResponseField>
+    <ResponseField name="destination_id" type="string">
+      QuickBooks Online employee ID
+    </ResponseField>
+    <ResponseField name="active" type="boolean">
+      Whether the employee is active in QuickBooks Online
+    </ResponseField>
+    <ResponseField name="detail" type="object">
+      Additional employee details from QuickBooks Online
+    </ResponseField>
+    <ResponseField name="created_at" type="string">
+      Timestamp when the employee was first synced
+    </ResponseField>
+    <ResponseField name="updated_at" type="string">
+      Timestamp when the employee was last updated
+    </ResponseField>
+    <ResponseField name="workspace" type="integer">
+      Workspace ID this employee belongs to
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+```bash cURL
+curl -X GET \
+  'https://api.fylehq.com/api/workspaces/123/qbo/employees/?attribute_type=EMPLOYEE&active=true' \
+  -H 'Authorization: Bearer YOUR_ACCESS_TOKEN'
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/workspaces/123/qbo/employees/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN"
+}
+params = {
+    "attribute_type": "EMPLOYEE",
+    "active": True
+}
+
+response = requests.get(url, headers=headers, params=params)
+print(response.json())
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 - Success
+{
+  "count": 2,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 5678,
+      "attribute_type": "EMPLOYEE",
+      "display_name": "Employee",
+      "value": "John Smith",
+      "destination_id": "45",
+      "active": true,
+      "detail": {
+        "email": "john.smith@company.com",
+        "fully_qualified_name": "John Smith"
+      },
+      "created_at": "2024-01-15T10:30:00Z",
+      "updated_at": "2024-03-01T14:20:00Z",
+      "workspace": 123
+    },
+    {
+      "id": 5679,
+      "attribute_type": "EMPLOYEE",
+      "display_name": "Employee",
+      "value": "Jane Doe",
+      "destination_id": "46",
+      "active": true,
+      "detail": {
+        "email": "jane.doe@company.com",
+        "fully_qualified_name": "Jane Doe"
+      },
+      "created_at": "2024-01-20T11:45:00Z",
+      "updated_at": "2024-02-28T09:10:00Z",
+      "workspace": 123
+    }
+  ]
+}
+```
+</ResponseExample>
+
+## Usage Notes
+
+- Employees are automatically synced from QuickBooks Online when you run the sync dimensions endpoint
+- Use the `value__icontains` parameter to search for employees by name
+- The `destination_id` field contains the QuickBooks Online employee ID needed for creating mappings
+- This is a read-only endpoint - employees are synced from QuickBooks Online and cannot be created through this API
+- Employee mappings are used when the workspace is configured to export expenses using the Employee field mapping

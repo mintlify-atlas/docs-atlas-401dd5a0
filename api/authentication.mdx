@@ -1,0 +1,304 @@
+---
+title: Authentication
+description: Learn how to authenticate requests to the Fyle QBO API using JWT tokens
+---
+
+## Authentication Method
+
+The Fyle QBO API uses JWT (JSON Web Token) based authentication via the `FyleJWTAuthentication` class. All API endpoints require authentication except for webhook callbacks and internal endpoints.
+
+### Authentication Flow
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API
+    participant Fyle
+    
+    Client->>Fyle: 1. Authenticate with Fyle OAuth
+    Fyle->>Client: 2. Return access token
+    Client->>API: 3. Request with Authorization header
+    API->>Fyle: 4. Validate token
+    Fyle->>API: 5. Return user details
+    API->>Client: 6. Return requested data
+```
+
+## Obtaining Access Tokens
+
+To authenticate with the Fyle QBO API, you first need to obtain an access token from Fyle's authentication service.
+
+### Step 1: Fyle OAuth Authentication
+
+Authenticate with Fyle's OAuth service to obtain an access token. The Fyle authentication endpoints are available at:
+
+```
+POST /api/auth/login/
+POST /api/auth/logout/
+POST /api/auth/refresh/
+```
+
+### Step 2: Obtain Access Token
+
+Once authenticated with Fyle, you'll receive a JWT access token that can be used to authenticate requests to the Fyle QBO API.
+
+## Making Authenticated Requests
+
+### Authorization Header Format
+
+Include the JWT token in the `Authorization` header of every API request:
+
+```
+Authorization: Bearer <your_jwt_token>
+```
+
+### Example Request
+
+```bash
+curl -X GET "https://api.fylehq.com/api/workspaces/" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+```python
+import requests
+
+headers = {
+    'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+    'Content-Type': 'application/json'
+}
+
+response = requests.get(
+    'https://api.fylehq.com/api/workspaces/',
+    headers=headers
+)
+
+print(response.json())
+```
+
+```javascript
+fetch('https://api.fylehq.com/api/workspaces/', {
+  method: 'GET',
+  headers: {
+    'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+    'Content-Type': 'application/json'
+  }
+})
+  .then(response => response.json())
+  .then(data => console.log(data));
+```
+
+## Token Validation
+
+The API validates JWT tokens on every request by:
+
+1. Extracting the token from the `Authorization` header
+2. Verifying the token signature with Fyle's authentication service
+3. Checking token expiration
+4. Loading the associated user account
+
+### User Details Serialization
+
+The API uses a custom user serializer configured in settings:
+
+```python
+FYLE_REST_AUTH_SERIALIZERS = {
+    'USER_DETAILS_SERIALIZER': 'apps.users.serializers.UserSerializer'
+}
+```
+
+User details are automatically loaded and available in the request context after authentication.
+
+## Token Refresh
+
+JWT tokens have a limited lifetime for security. When your token expires, you'll need to refresh it.
+
+### Refresh Token Endpoint
+
+```bash
+POST /api/auth/refresh/
+Content-Type: application/json
+
+{
+  "refresh_token": "your_refresh_token_here"
+}
+```
+
+### Response
+
+```json
+{
+  "access_token": "new_jwt_token_here",
+  "refresh_token": "new_refresh_token_here",
+  "expires_in": 3600
+}
+```
+
+### Handling Token Expiration
+
+When a token expires, the API returns a 401 Unauthorized response:
+
+```json
+{
+  "detail": "Given token not valid for any token type",
+  "code": "token_not_valid",
+  "messages": [
+    {
+      "token_class": "AccessToken",
+      "token_type": "access",
+      "message": "Token is invalid or expired"
+    }
+  ]
+}
+```
+
+Your application should:
+1. Detect 401 responses
+2. Attempt to refresh the token
+3. Retry the original request with the new token
+4. If refresh fails, redirect to login
+
+## Authentication Configuration
+
+The API authentication is configured with the following settings:
+
+### Django REST Framework Configuration
+
+```python
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'fyle_rest_auth.authentication.FyleJWTAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+        'apps.workspaces.permissions.WorkspacePermissions'
+    )
+}
+```
+
+### Fyle REST Auth Settings
+
+```python
+FYLE_REST_AUTH_SETTINGS = {
+    'async_update_user': True
+}
+```
+
+User profile updates are processed asynchronously for better performance.
+
+## Permission Classes
+
+In addition to authentication, the API enforces authorization through permission classes:
+
+### IsAuthenticated
+
+Requires a valid JWT token for all requests.
+
+### WorkspacePermissions
+
+Enforces workspace-level access control. Users can only access workspaces where they have appropriate permissions.
+
+### Example: Workspace Access Check
+
+When accessing `/api/workspaces/{workspace_id}/`, the API verifies:
+1. User is authenticated (valid JWT token)
+2. User has access to the specified workspace
+3. User has the required permission level (admin, member, etc.)
+
+## Rate Limiting and Authentication
+
+Rate limiting is applied only to authenticated requests:
+
+- **Authenticated requests**: Limited to 30 requests per second per user per path
+- **Unauthenticated requests**: Not rate-limited (allows public endpoints if configured)
+
+See [API Overview](/api/overview#rate-limiting) for more details on rate limiting.
+
+## Security Best Practices
+
+### Token Storage
+
+- Store tokens securely (e.g., secure HTTP-only cookies, secure storage APIs)
+- Never expose tokens in URLs or logs
+- Never commit tokens to version control
+
+### Token Transmission
+
+- Always use HTTPS for API requests
+- Never send tokens over unencrypted connections
+- Set appropriate CORS headers
+
+### Token Lifecycle
+
+- Implement automatic token refresh before expiration
+- Clear tokens on logout
+- Handle token expiration gracefully
+- Implement token revocation on security events
+
+## Common Authentication Errors
+
+### 401 Unauthorized
+
+```json
+{
+  "detail": "Authentication credentials were not provided."
+}
+```
+
+**Cause**: Missing or malformed `Authorization` header
+
+**Solution**: Include a valid JWT token in the `Authorization` header
+
+### 403 Forbidden
+
+```json
+{
+  "detail": "You do not have permission to perform this action."
+}
+```
+
+**Cause**: User lacks required permissions for the workspace or resource
+
+**Solution**: Ensure the user has appropriate permissions in the workspace
+
+### 401 Token Expired
+
+```json
+{
+  "detail": "Given token not valid for any token type"
+}
+```
+
+**Cause**: JWT token has expired
+
+**Solution**: Refresh the token using the refresh endpoint
+
+## Testing Authentication
+
+You can test your authentication by calling the workspace endpoint:
+
+```bash
+curl -X GET "https://api.fylehq.com/api/workspaces/" \
+  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
+  -H "Content-Type: application/json"
+```
+
+A successful response indicates your authentication is working correctly:
+
+```json
+{
+  "id": 1,
+  "name": "My Workspace",
+  "org_id": "orAbCdEfGhIj",
+  "user": {
+    "id": 1,
+    "email": "user@example.com",
+    "full_name": "John Doe"
+  },
+  "created_at": "2024-01-15T10:30:00Z",
+  "updated_at": "2024-01-15T10:30:00Z"
+}
+```
+
+## Next Steps
+
+- [API Overview](/api/overview) - Learn about API structure and rate limits
+- [Workspaces](/api/workspaces/workspaces) - Start working with workspace endpoints

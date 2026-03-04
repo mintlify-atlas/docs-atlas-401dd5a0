@@ -1,0 +1,134 @@
+---
+title: General Mappings
+description: Manage default account mappings between Fyle and QuickBooks Online
+---
+
+## Overview
+
+General Mappings configure default accounts and settings used for expense exports from Fyle to QuickBooks Online. These mappings define fallback accounts, default vendors, tax codes, and payment accounts.
+
+## GeneralMapping Model
+
+The GeneralMapping model stores workspace-level default mappings.
+
+### Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | integer | Primary key |
+| `accounts_payable_name` | string | Accounts payable bank account name |
+| `accounts_payable_id` | string | QBO accounts payable bank account ID |
+| `qbo_expense_account_name` | string | Name of the QBO Expense account |
+| `qbo_expense_account_id` | string | QBO Expense Account ID |
+| `bank_account_name` | string | Name of the bank account |
+| `bank_account_id` | string | QBO bank account ID |
+| `default_ccc_account_name` | string | Name of the default corporate credit card account |
+| `default_ccc_account_id` | string | QBO default corporate credit card account ID |
+| `default_debit_card_account_name` | string | Name of the default debit card account |
+| `default_debit_card_account_id` | string | QBO default debit card account ID |
+| `default_ccc_vendor_name` | string | QBO default CCC Vendor Name |
+| `default_ccc_vendor_id` | string | QBO default CCC Vendor ID |
+| `default_tax_code_name` | string | QBO default Tax Code name |
+| `default_tax_code_id` | string | QBO default Tax Code ID |
+| `bill_payment_account_name` | string | Bill payment account name |
+| `bill_payment_account_id` | string | Bill payment account ID |
+| `workspace_id` | integer | Reference to Workspace (OneToOne) |
+| `created_at` | datetime | Record creation timestamp |
+| `updated_at` | datetime | Last update timestamp |
+
+## Endpoints
+
+### Get General Mappings
+
+Retrieve the general mappings configuration for a workspace.
+
+```http
+GET /api/workspaces/{workspace_id}/mappings/general_mappings/
+```
+
+#### Path Parameters
+
+- `workspace_id` (integer, required) - The workspace ID
+
+#### Response
+
+```json
+{
+  "id": 1,
+  "accounts_payable_name": "Accounts Payable (A/P)",
+  "accounts_payable_id": "33",
+  "qbo_expense_account_name": "Expense Account",
+  "qbo_expense_account_id": "35",
+  "bank_account_name": "Checking",
+  "bank_account_id": "94",
+  "default_ccc_account_name": "Credit Card",
+  "default_ccc_account_id": "41",
+  "default_debit_card_account_name": "Debit Card",
+  "default_debit_card_account_id": "42",
+  "default_ccc_vendor_name": "Credit Card Misc",
+  "default_ccc_vendor_id": "55",
+  "default_tax_code_name": "GST-free capital - 0%",
+  "default_tax_code_id": "tggu76WXIdjY",
+  "bill_payment_account_name": "Checking",
+  "bill_payment_account_id": "94",
+  "workspace_id": 1,
+  "created_at": "2023-01-15T10:30:00Z",
+  "updated_at": "2023-06-20T14:45:00Z"
+}
+```
+
+### Create/Update General Mappings
+
+Create or update general mappings for a workspace.
+
+```http
+POST /api/workspaces/{workspace_id}/mappings/general_mappings/
+```
+
+#### Path Parameters
+
+- `workspace_id` (integer, required) - The workspace ID
+
+#### Request Body
+
+```json
+{
+  "accounts_payable_name": "Accounts Payable (A/P)",
+  "accounts_payable_id": "33",
+  "qbo_expense_account_name": "Expense Account",
+  "qbo_expense_account_id": "35",
+  "bank_account_name": "Checking",
+  "bank_account_id": "94",
+  "default_ccc_account_name": "Credit Card",
+  "default_ccc_account_id": "41",
+  "default_debit_card_account_name": "Debit Card",
+  "default_debit_card_account_id": "42",
+  "default_ccc_vendor_name": "Credit Card Misc",
+  "default_ccc_vendor_id": "55",
+  "default_tax_code_name": "GST-free capital - 0%",
+  "default_tax_code_id": "tggu76WXIdjY",
+  "bill_payment_account_name": "Checking",
+  "bill_payment_account_id": "94"
+}
+```
+
+#### Response
+
+Returns the created/updated general mappings object (same format as GET response).
+
+## Usage in Export Flow
+
+General mappings are used throughout the export process:
+
+- **Bills**: Uses `accounts_payable_id` for the A/P account
+- **Credit Card Purchases**: Uses `default_ccc_account_id` for the credit card account
+- **Expenses**: Uses `qbo_expense_account_id` for the expense account  
+- **Checks**: Uses `bank_account_id` for the bank account
+- **Bill Payments**: Uses `bill_payment_account_id` for payment processing
+- **Tax Codes**: Uses `default_tax_code_id` when tax code import is enabled
+- **Vendors**: Uses `default_ccc_vendor_id` as fallback vendor for card expenses
+
+## Related Resources
+
+- [Employee Mappings](/api/mappings/employee-mappings)
+- [Workspace Settings](/api/workspaces/settings)

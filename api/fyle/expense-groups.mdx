@@ -1,0 +1,279 @@
+---
+title: "Expense Groups"
+description: "List and manage expense groups ready for export to QuickBooks"
+---
+
+## GET /api/workspaces/{id}/fyle/expense_groups/
+
+Retrieve a list of expense groups from a workspace. Expense groups are collections of expenses grouped together based on your export settings (e.g., by report, by employee, by date).
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="exported_at__gte" type="datetime">
+  Filter expense groups exported on or after this date (ISO 8601 format)
+</ParamField>
+
+<ParamField query="exported_at__lte" type="datetime">
+  Filter expense groups exported on or before this date (ISO 8601 format)
+</ParamField>
+
+<ParamField query="tasklog__status" type="string">
+  Filter by export task status. Values: `ENQUEUED`, `IN_PROGRESS`, `COMPLETE`, `FAILED`, `FATAL`
+</ParamField>
+
+<ParamField query="expenses__expense_number" type="string">
+  Search by expense number within the group (case-insensitive partial match)
+</ParamField>
+
+<ParamField query="expenses__employee_name" type="string">
+  Search by employee name (case-insensitive partial match)
+</ParamField>
+
+<ParamField query="expenses__employee_email" type="string">
+  Search by employee email (case-insensitive partial match)
+</ParamField>
+
+<ParamField query="expenses__claim_number" type="string">
+  Search by claim number (case-insensitive partial match)
+</ParamField>
+
+### Response
+
+Returns a paginated list of expense groups ordered by `exported_at` (descending).
+
+<ResponseField name="count" type="integer">
+  Total number of expense groups matching the filters
+</ResponseField>
+
+<ResponseField name="next" type="string">
+  URL to the next page of results
+</ResponseField>
+
+<ResponseField name="previous" type="string">
+  URL to the previous page of results
+</ResponseField>
+
+<ResponseField name="results" type="array">
+  Array of expense group objects
+  
+  <Expandable title="Expense Group Object">
+    <ResponseField name="id" type="integer">
+      Unique expense group ID
+    </ResponseField>
+    
+    <ResponseField name="workspace" type="integer">
+      Workspace ID
+    </ResponseField>
+    
+    <ResponseField name="fund_source" type="string">
+      Fund source - `PERSONAL` for reimbursable expenses or `CCC` for corporate card expenses
+    </ResponseField>
+    
+    <ResponseField name="description" type="object">
+      JSON object containing grouping metadata (e.g., report_id, employee_email, claim_number)
+    </ResponseField>
+    
+    <ResponseField name="employee_name" type="string">
+      Name of the employee associated with the expense group
+    </ResponseField>
+    
+    <ResponseField name="export_url" type="string">
+      QuickBooks URL for the exported transaction (populated after export)
+    </ResponseField>
+    
+    <ResponseField name="response_logs" type="object">
+      JSON object containing API response from QuickBooks export
+    </ResponseField>
+    
+    <ResponseField name="exported_at" type="datetime">
+      When the expense group was exported to QuickBooks (null if not yet exported)
+    </ResponseField>
+    
+    <ResponseField name="created_at" type="datetime">
+      When the expense group was created
+    </ResponseField>
+    
+    <ResponseField name="updated_at" type="datetime">
+      When the expense group was last updated
+    </ResponseField>
+    
+    <ResponseField name="expenses" type="array">
+      Array of expense objects within this group (see Expenses endpoint for field details)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## GET /api/workspaces/{id}/fyle/exportable_expense_groups/
+
+Retrieve a list of expense group IDs that are ready for export to QuickBooks.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Response
+
+<ResponseField name="exportable_expense_group_ids" type="array">
+  Array of expense group IDs that can be exported
+</ResponseField>
+
+## POST /api/workspaces/{id}/fyle/expense_groups/sync/
+
+Trigger synchronization of expenses from Fyle and create new expense groups based on your workspace settings.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Response
+
+Returns HTTP 200 on successful initiation of sync. The sync runs asynchronously in the background.
+
+## ExpenseGroup Model Fields
+
+The ExpenseGroup model represents a collection of expenses grouped together for export:
+
+### Identity & Organization
+- `id` - Unique expense group identifier
+- `workspace` - Associated workspace
+- `fund_source` - Either `PERSONAL` (reimbursable) or `CCC` (corporate credit card)
+
+### Grouping Information
+- `description` - JSON object containing the grouping criteria values (e.g., `{"report_id": "rpXYZ", "employee_email": "john@example.com", "fund_source": "PERSONAL"}`)
+- `employee_name` - Name of the employee for display purposes
+- `expenses` - Many-to-many relationship with Expense objects
+
+### Export Status
+- `exported_at` - Timestamp when the group was exported to QuickBooks (null if not exported)
+- `export_url` - URL to view the transaction in QuickBooks (populated after successful export)
+- `response_logs` - JSON object containing the API response from QuickBooks
+
+### Timestamps
+- `created_at` - When the expense group was created
+- `updated_at` - When the expense group was last modified
+
+## Expense Grouping Logic
+
+Expense groups are created based on your workspace's **Expense Group Settings**:
+
+1. **Reimbursable Expenses** - Grouped by fields configured in `reimbursable_expense_group_fields`
+2. **Corporate Card Expenses** - Grouped by fields configured in `corporate_credit_card_expense_group_fields`
+
+Common grouping fields include:
+- `report_id` - Group by Fyle report
+- `employee_email` - Group by employee
+- `claim_number` - Group by claim
+- `settlement_id` - Group by settlement
+- `fund_source` - Always included (PERSONAL or CCC)
+- Export date fields (`approved_at`, `spent_at`, `verified_at`, etc.)
+
+<RequestExample>
+
+```bash Get Expense Groups
+curl --request GET \
+  --url 'https://api.fylehq.com/api/workspaces/1/fyle/expense_groups/?tasklog__status=COMPLETE' \
+  --header 'Authorization: Bearer <token>'
+```
+
+```bash Get Exportable Groups
+curl --request GET \
+  --url 'https://api.fylehq.com/api/workspaces/1/fyle/exportable_expense_groups/' \
+  --header 'Authorization: Bearer <token>'
+```
+
+```bash Sync Expense Groups
+curl --request POST \
+  --url 'https://api.fylehq.com/api/workspaces/1/fyle/expense_groups/sync/' \
+  --header 'Authorization: Bearer <token>'
+```
+
+```python Python
+import requests
+
+# Get expense groups
+url = "https://api.fylehq.com/api/workspaces/1/fyle/expense_groups/"
+headers = {"Authorization": "Bearer <token>"}
+response = requests.get(url, headers=headers)
+
+# Get exportable groups
+exportable_url = "https://api.fylehq.com/api/workspaces/1/fyle/exportable_expense_groups/"
+exportable = requests.get(exportable_url, headers=headers)
+
+# Sync expense groups
+sync_url = "https://api.fylehq.com/api/workspaces/1/fyle/expense_groups/sync/"
+sync_response = requests.post(sync_url, headers=headers)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Expense Groups Response
+{
+  "count": 25,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 1234,
+      "workspace": 1,
+      "fund_source": "PERSONAL",
+      "description": {
+        "report_id": "rpGVKiLmvN4O",
+        "employee_email": "john.doe@example.com",
+        "claim_number": "C/2024/03/R/1",
+        "fund_source": "PERSONAL"
+      },
+      "employee_name": "John Doe",
+      "export_url": "https://qbo.intuit.com/app/expense?txnId=12345",
+      "response_logs": {
+        "Id": "12345",
+        "DocNumber": "EXP-001"
+      },
+      "exported_at": "2024-03-15T11:00:00Z",
+      "created_at": "2024-03-15T10:30:00Z",
+      "updated_at": "2024-03-15T11:00:00Z",
+      "expenses": [
+        {
+          "expense_id": "txKc9FrLhTWi",
+          "expense_number": "E/2024/03/T/15",
+          "employee_email": "john.doe@example.com",
+          "amount": 45.50,
+          "category": "Transportation"
+        }
+      ]
+    }
+  ]
+}
+```
+
+```json Exportable Groups Response
+{
+  "exportable_expense_group_ids": [1234, 1235, 1236]
+}
+```
+
+</ResponseExample>
+
+## Export Status
+
+Expense groups go through several states:
+
+1. **Created** - `exported_at` is `null`, no task log
+2. **Enqueued** - Export task created with status `ENQUEUED`
+3. **In Progress** - Export is actively being processed (`IN_PROGRESS`)
+4. **Complete** - Successfully exported to QuickBooks (`COMPLETE`)
+5. **Failed** - Export failed but can be retried (`FAILED`)
+6. **Fatal** - Export failed with unrecoverable error (`FATAL`)
+
+You can filter expense groups by their task log status to find groups in specific states.

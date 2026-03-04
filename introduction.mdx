@@ -1,0 +1,265 @@
+---
+title: Introduction
+description: Learn about the Fyle QBO API for seamless expense synchronization between Fyle and QuickBooks Online
+---
+
+<div className="relative overflow-hidden bg-gradient-to-br from-[#04143c] via-[#1c63ec] to-[#8cb4f4] dark:from-[#0f1117] dark:via-[#1a1d27] dark:to-[#242838] py-20">
+  <div className="max-w-6xl mx-auto px-6 lg:px-8">
+    <div className="lg:grid lg:grid-cols-12 lg:gap-8 items-center">
+      <div className="lg:col-span-7">
+        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white mb-6">
+          Fyle QBO API Documentation
+        </h1>
+        <p className="text-lg sm:text-xl text-white/90 mb-8 max-w-2xl">
+          Build powerful integrations between Fyle and QuickBooks Online with our REST API. Automate expense synchronization, manage mappings, and streamline your accounting workflows.
+        </p>
+        <div className="flex flex-wrap gap-4">
+          <a 
+            href="/quickstart" 
+            className="inline-flex items-center justify-center px-6 py-3 text-base font-semibold text-white bg-[#1a73e8] hover:bg-[#1557b0] rounded-lg transition-colors no-underline"
+          >
+            Get started
+            <svg className="ml-2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </a>
+          <a 
+            href="/api/overview" 
+            className="inline-flex items-center justify-center px-6 py-3 text-base font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/30 rounded-lg transition-colors no-underline"
+          >
+            API reference
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4">
+    Quick start
+  </h2>
+  <p className="text-base text-gray-600 dark:text-gray-400 mb-8">
+    Get your integration up and running in minutes
+  </p>
+
+  <Steps>
+    <Step title="Clone the repository">
+      Clone the Fyle QBO API repository and initialize submodules:
+      
+      ```bash
+      git clone https://github.com/fylein/fyle-qbo-api.git
+      cd fyle-qbo-api
+      git submodule init
+      git submodule update
+      ```
+    </Step>
+
+    <Step title="Configure environment variables">
+      Copy the docker-compose template and set up your environment:
+      
+      ```bash
+      cp docker-compose.yml.template docker-compose.yml
+      ```
+      
+      Edit `docker-compose.yml` to add your Fyle and QuickBooks Online credentials:
+      
+      ```yaml
+      environment:
+        SECRET_KEY: your_django_secret_key
+        DATABASE_URL: postgres://postgres:postgres@db:5432/qbo_db
+        FYLE_CLIENT_ID: your_fyle_client_id
+        FYLE_CLIENT_SECRET: your_fyle_client_secret
+        QBO_CLIENT_ID: your_qbo_client_id
+        QBO_CLIENT_SECRET: your_qbo_client_secret
+      ```
+    </Step>
+
+    <Step title="Build and run with Docker">
+      Build the Docker images and start the services:
+      
+      ```bash
+      docker-compose build api qcluster
+      docker-compose up -d db api qcluster
+      ```
+      
+      The API will be available at `http://localhost:8000/api`
+    </Step>
+
+    <Step title="Make your first API call">
+      Create a workspace to start syncing expenses:
+      
+      ```bash
+      curl -X POST http://localhost:8000/api/workspaces/ \
+        -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+        -H "Content-Type: application/json" \
+        -d '{"name": "My Workspace"}'
+      ```
+      
+      <Accordion title="Example response">
+        ```json
+        {
+          "id": 1,
+          "name": "My Workspace",
+          "fyle_org_id": "orAbCdEfGhIj",
+          "created_at": "2024-03-04T10:00:00Z",
+          "updated_at": "2024-03-04T10:00:00Z"
+        }
+        ```
+      </Accordion>
+    </Step>
+  </Steps>
+</div>
+
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4">
+    Explore by topic
+  </h2>
+  <p className="text-base text-gray-600 dark:text-gray-400 mb-8">
+    Learn about the core concepts and features
+  </p>
+
+  <CardGroup cols={2}>
+    <Card title="Architecture" icon="diagram-project" href="/concepts/architecture">
+      Understand how the Fyle QBO API is structured and how components interact
+    </Card>
+    <Card title="Workspaces" icon="building" href="/concepts/workspaces">
+      Learn about multi-workspace support and isolated configurations
+    </Card>
+    <Card title="Expense groups" icon="layer-group" href="/concepts/expense-groups">
+      Discover how expenses are grouped and exported to QuickBooks Online
+    </Card>
+    <Card title="Mappings" icon="arrow-right-arrow-left" href="/concepts/mappings">
+      Configure bidirectional mappings between Fyle and QBO entities
+    </Card>
+  </CardGroup>
+</div>
+
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4">
+    Integration guides
+  </h2>
+  <p className="text-base text-gray-600 dark:text-gray-400 mb-8">
+    Connect Fyle and QuickBooks Online
+  </p>
+
+  <CardGroup cols={2}>
+    <Card title="Fyle connection" icon="plug" href="/integration/fyle-connection">
+      Set up OAuth authentication with Fyle
+    </Card>
+    <Card title="QBO connection" icon="link" href="/integration/qbo-connection">
+      Connect to QuickBooks Online using OAuth 2.0
+    </Card>
+    <Card title="Export settings" icon="file-export" href="/integration/export-settings">
+      Configure how expenses are exported to QuickBooks Online
+    </Card>
+    <Card title="Import settings" icon="file-import" href="/integration/import-settings">
+      Import chart of accounts, vendors, and employees from QBO
+    </Card>
+  </CardGroup>
+</div>
+
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4">
+    Key features
+  </h2>
+  <p className="text-base text-gray-600 dark:text-gray-400 mb-8">
+    Powerful capabilities for expense management
+  </p>
+
+  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div className="p-6 bg-white dark:bg-[#1a1d27] border border-gray-200 dark:border-[#27272a] rounded-lg">
+      <div className="flex items-start gap-4">
+        <div className="flex-shrink-0 w-10 h-10 bg-[#1c63ec]/10 dark:bg-[#1c63ec]/20 rounded-lg flex items-center justify-center">
+          <svg className="w-5 h-5 text-[#1c63ec]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </div>
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            Automated sync
+          </h3>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Real-time expense synchronization with configurable grouping and scheduling
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div className="p-6 bg-white dark:bg-[#1a1d27] border border-gray-200 dark:border-[#27272a] rounded-lg">
+      <div className="flex items-start gap-4">
+        <div className="flex-shrink-0 w-10 h-10 bg-[#1c63ec]/10 dark:bg-[#1c63ec]/20 rounded-lg flex items-center justify-center">
+          <svg className="w-5 h-5 text-[#1c63ec]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            Secure OAuth
+          </h3>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            OAuth 2.0 authentication with automatic token refresh and health monitoring
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div className="p-6 bg-white dark:bg-[#1a1d27] border border-gray-200 dark:border-[#27272a] rounded-lg">
+      <div className="flex items-start gap-4">
+        <div className="flex-shrink-0 w-10 h-10 bg-[#1c63ec]/10 dark:bg-[#1c63ec]/20 rounded-lg flex items-center justify-center">
+          <svg className="w-5 h-5 text-[#1c63ec]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          </svg>
+        </div>
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            Flexible mappings
+          </h3>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Bidirectional mappings for employees, categories, projects, and custom fields
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div className="p-6 bg-white dark:bg-[#1a1d27] border border-gray-200 dark:border-[#27272a] rounded-lg">
+      <div className="flex items-start gap-4">
+        <div className="flex-shrink-0 w-10 h-10 bg-[#1c63ec]/10 dark:bg-[#1c63ec]/20 rounded-lg flex items-center justify-center">
+          <svg className="w-5 h-5 text-[#1c63ec]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            Async processing
+          </h3>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Django Q cluster for background task processing and scheduled jobs
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <div className="bg-gradient-to-r from-[#1c63ec] to-[#8cb4f4] dark:from-[#1a1d27] dark:to-[#242838] dark:border dark:border-[#27272a] rounded-2xl p-8 sm:p-12">
+    <div className="max-w-3xl">
+      <h2 className="text-2xl sm:text-3xl font-semibold text-white dark:text-gray-100 mb-4">
+        Ready to start building?
+      </h2>
+      <p className="text-base sm:text-lg text-white/90 dark:text-gray-300 mb-6">
+        Follow our quickstart guide to set up your first integration in minutes.
+      </p>
+      <a 
+        href="/quickstart" 
+        className="inline-flex items-center justify-center px-6 py-3 text-base font-semibold text-white bg-white/20 hover:bg-white/30 dark:bg-[#1c63ec] dark:hover:bg-[#1557b0] border border-white/30 dark:border-transparent rounded-lg transition-colors no-underline"
+      >
+        View quickstart guide
+        <svg className="ml-2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+        </svg>
+      </a>
+    </div>
+  </div>
+</div>

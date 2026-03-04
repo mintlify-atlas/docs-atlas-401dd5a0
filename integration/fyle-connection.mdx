@@ -1,0 +1,267 @@
+---
+title: Fyle Connection
+description: Connect Fyle to QuickBooks Online using OAuth 2.0 authentication
+---
+
+## Overview
+
+The Fyle QBO integration uses OAuth 2.0 to authenticate and connect to Fyle. This connection allows the integration to access expense data, employee information, and other organizational data from Fyle.
+
+## Authentication Flow
+
+### OAuth 2.0 Configuration
+
+The Fyle OAuth configuration is managed through environment variables in `settings.py`:
+
+```python
+FYLE_TOKEN_URI = os.environ.get('FYLE_TOKEN_URI')
+FYLE_CLIENT_ID = os.environ.get('FYLE_CLIENT_ID')
+FYLE_CLIENT_SECRET = os.environ.get('FYLE_CLIENT_SECRET')
+FYLE_BASE_URL = os.environ.get('FYLE_BASE_URL')
+FYLE_EXPENSE_URL = os.environ.get('FYLE_APP_URL')
+```
+
+### Create Workspace
+
+The workspace creation endpoint initializes a new workspace and connects the Fyle organization.
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.fylehq.com/api/workspaces/ \
+  -H "Authorization: Bearer YOUR_FYLE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json"
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/workspaces/"
+headers = {
+    "Authorization": "Bearer YOUR_FYLE_ACCESS_TOKEN",
+    "Content-Type": "application/json"
+}
+
+response = requests.post(url, headers=headers)
+workspace = response.json()
+```
+</CodeGroup>
+
+**Endpoint:** `POST /api/workspaces/`
+
+**Headers:**
+- `Authorization`: Bearer token from Fyle OAuth
+
+**Response:**
+```json
+{
+  "id": 1,
+  "name": "Acme Corp",
+  "fyle_org_id": "orAbCdEf123456",
+  "fyle_currency": "USD",
+  "qbo_realm_id": null,
+  "cluster_domain": "app.fylehq.com",
+  "onboarding_state": "CONNECTION",
+  "created_at": "2024-01-15T10:30:00Z",
+  "updated_at": "2024-01-15T10:30:00Z"
+}
+```
+
+### Get Workspace
+
+Retrieve workspace information for a specific Fyle organization.
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://api.fylehq.com/api/workspaces/?org_id=orAbCdEf123456" \
+  -H "Authorization: Bearer YOUR_FYLE_ACCESS_TOKEN"
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/workspaces/"
+params = {"org_id": "orAbCdEf123456"}
+headers = {"Authorization": "Bearer YOUR_FYLE_ACCESS_TOKEN"}
+
+response = requests.get(url, params=params, headers=headers)
+workspaces = response.json()
+```
+</CodeGroup>
+
+**Endpoint:** `GET /api/workspaces/?org_id={org_id}`
+
+**Query Parameters:**
+- `org_id` (required): Fyle organization ID
+
+**Response:**
+```json
+[
+  {
+    "id": 1,
+    "name": "Acme Corp",
+    "fyle_org_id": "orAbCdEf123456",
+    "fyle_currency": "USD",
+    "qbo_realm_id": "1234567890",
+    "cluster_domain": "app.fylehq.com",
+    "onboarding_state": "COMPLETE",
+    "last_synced_at": "2024-01-15T14:30:00Z",
+    "created_at": "2024-01-15T10:30:00Z",
+    "updated_at": "2024-01-15T14:30:00Z"
+  }
+]
+```
+
+## Token Management
+
+### Fyle Credentials Storage
+
+Fyle credentials are stored in the `FyleCredential` model:
+
+```python
+class FyleCredential(models.Model):
+    refresh_token = models.TextField(help_text='Stores Fyle refresh token')
+    cluster_domain = models.CharField(max_length=255, help_text='Cluster Domain')
+    workspace = models.OneToOneField(Workspace, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+```
+
+### Authentication Library
+
+The integration uses the `fyle-rest-auth` library for JWT authentication:
+
+```python
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'fyle_rest_auth.authentication.FyleJWTAuthentication',
+    ),
+}
+```
+
+## Sync Fyle Dimensions
+
+Sync employee, category, project, and other dimension data from Fyle.
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.fylehq.com/api/workspaces/1/fyle/sync_dimensions/ \
+  -H "Authorization: Bearer YOUR_FYLE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json"
+```
+
+```python Python
+import requests
+
+workspace_id = 1
+url = f"https://api.fylehq.com/api/workspaces/{workspace_id}/fyle/sync_dimensions/"
+headers = {
+    "Authorization": "Bearer YOUR_FYLE_ACCESS_TOKEN",
+    "Content-Type": "application/json"
+}
+
+response = requests.post(url, headers=headers)
+```
+</CodeGroup>
+
+**Endpoint:** `POST /api/workspaces/{workspace_id}/fyle/sync_dimensions/`
+
+**Response:**
+```json
+{
+  "status": "success",
+  "message": "Fyle dimensions sync initiated"
+}
+```
+
+<Info>
+The sync operation is processed asynchronously via RabbitMQ. Dimension data includes employees, categories, projects, cost centers, and custom fields.
+</Info>
+
+## Refresh Fyle Dimensions
+
+Force a full refresh of all Fyle dimensions, ignoring the last sync timestamp.
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.fylehq.com/api/workspaces/1/fyle/refresh_dimensions/ \
+  -H "Authorization: Bearer YOUR_FYLE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json"
+```
+
+```python Python
+import requests
+
+workspace_id = 1
+url = f"https://api.fylehq.com/api/workspaces/{workspace_id}/fyle/refresh_dimensions/"
+headers = {
+    "Authorization": "Bearer YOUR_FYLE_ACCESS_TOKEN",
+    "Content-Type": "application/json"
+}
+
+response = requests.post(url, headers=headers)
+```
+</CodeGroup>
+
+**Endpoint:** `POST /api/workspaces/{workspace_id}/fyle/refresh_dimensions/`
+
+**Response:**
+```json
+{
+  "status": "success",
+  "message": "Fyle dimensions refresh initiated"
+}
+```
+
+## Workspace Admin
+
+Retrieve the admin email for a workspace.
+
+**Endpoint:** `GET /api/workspaces/{workspace_id}/admins/`
+
+**Response:**
+```json
+{
+  "admin_emails": ["admin@acmecorp.com"]
+}
+```
+
+## Error Handling
+
+### Common Errors
+
+| Error Code | Description | Solution |
+|------------|-------------|----------|
+| 401 | Unauthorized - Invalid or expired token | Refresh the Fyle access token |
+| 400 | Bad Request - Workspace not found | Verify the workspace exists |
+| 403 | Forbidden - Insufficient permissions | Ensure user has admin access |
+
+### Token Expiration
+
+Fyle access tokens expire after a certain period. The integration automatically handles token refresh using the stored refresh token.
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Secure Credential Storage">
+    Never expose `FYLE_CLIENT_SECRET` in client-side code or version control. Store it securely in environment variables or a secrets manager.
+  </Accordion>
+
+  <Accordion title="Regular Sync Schedule">
+    Set up periodic syncs to keep Fyle dimension data up-to-date. The integration supports webhook-based syncing for real-time updates when enabled.
+  </Accordion>
+
+  <Accordion title="Monitor Workspace State">
+    Track the `onboarding_state` field to ensure the workspace configuration is complete before initiating exports.
+  </Accordion>
+</AccordionGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="QuickBooks Connection" icon="link" href="/integration/qbo-connection">
+    Set up QuickBooks Online OAuth connection
+  </Card>
+  <Card title="Export Settings" icon="gear" href="/integration/export-settings">
+    Configure expense export settings
+  </Card>
+</CardGroup>

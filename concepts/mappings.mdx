@@ -1,0 +1,470 @@
+---
+title: Mappings
+description: Field mapping system, bidirectional sync, and how Fyle attributes map to QuickBooks Online entities
+---
+
+## Overview
+
+Mappings establish the connection between Fyle attributes (employees, categories, projects) and QuickBooks Online entities (vendors, accounts, customers, classes). The mapping system supports bidirectional synchronization and flexible configuration.
+
+## Mapping Architecture
+
+The Fyle QBO API uses the `fyle_accounting_mappings` library which provides base models for mapping management. The `apps/mappings` module extends this with QBO-specific configuration.
+
+### Core Mapping Models
+
+From the `fyle_accounting_mappings` library:
+
+```python
+# Source attributes from Fyle
+class ExpenseAttribute(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    attribute_type = models.CharField(max_length=255)
+    # Types: 'EMPLOYEE', 'CATEGORY', 'PROJECT', 'COST_CENTER',
+    #        'TAX_GROUP', 'CORPORATE_CARD', custom fields, etc.
+    display_name = models.CharField(max_length=255)
+    value = models.CharField(max_length=255)
+    source_id = models.CharField(max_length=255)
+    active = models.BooleanField(default=False)
+    detail = models.JSONField(null=True)
+
+# Destination attributes from QuickBooks Online
+class DestinationAttribute(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    attribute_type = models.CharField(max_length=255)
+    # Types: 'VENDOR', 'EMPLOYEE', 'ACCOUNT', 'CLASS', 'CUSTOMER',
+    #        'DEPARTMENT', 'TAX_CODE', 'BANK_ACCOUNT', etc.
+    display_name = models.CharField(max_length=255)
+    value = models.CharField(max_length=255)
+    destination_id = models.CharField(max_length=255)
+    active = models.BooleanField(default=False)
+    detail = models.JSONField(null=True)
+
+# Mapping between source and destination
+class Mapping(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    source_type = models.CharField(max_length=255)
+    destination_type = models.CharField(max_length=255)
+    source = models.ForeignKey(ExpenseAttribute, on_delete=models.PROTECT)
+    destination = models.ForeignKey(DestinationAttribute, on_delete=models.PROTECT)
+```
+
+### Mapping Settings
+
+```python
+class MappingSetting(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    source_field = models.CharField(max_length=255)
+    destination_field = models.CharField(max_length=255)
+    import_to_fyle = models.BooleanField(default=False)
+    is_custom = models.BooleanField(default=False)
+    source_placeholder = models.CharField(max_length=255, null=True)
+```
+
+## General Mappings
+
+The `GeneralMapping` model stores workspace-level default mappings:
+
+```python
+class GeneralMapping(models.Model):
+    workspace = models.OneToOneField(
+        Workspace,
+        on_delete=models.PROTECT,
+        related_name='general_mappings'
+    )
+    
+    # Accounts Payable (for Bills)
+    accounts_payable_name = models.CharField(max_length=255, null=True)
+    accounts_payable_id = models.CharField(max_length=40, null=True)
+    
+    # Bank Account (for Checks)
+    bank_account_name = models.CharField(max_length=255, null=True)
+    bank_account_id = models.CharField(max_length=40, null=True)
+    
+    # QBO Expense Account (for Expenses)
+    qbo_expense_account_name = models.CharField(max_length=255, null=True)
+    qbo_expense_account_id = models.CharField(max_length=40, null=True)
+    
+    # Default CCC Account (for Credit Card Purchases)
+    default_ccc_account_name = models.CharField(max_length=255, null=True)
+    default_ccc_account_id = models.CharField(max_length=40, null=True)
+    
+    # Default Debit Card Account (for Debit Card Expenses)
+    default_debit_card_account_name = models.CharField(max_length=255, null=True)
+    default_debit_card_account_id = models.CharField(max_length=40, null=True)
+    
+    # Default CCC Vendor (for CCC Bills)
+    default_ccc_vendor_name = models.CharField(max_length=255, null=True)
+    default_ccc_vendor_id = models.CharField(max_length=255, null=True)
+    
+    # Default Tax Code
+    default_tax_code_name = models.CharField(max_length=255, null=True)
+    default_tax_code_id = models.CharField(max_length=255, null=True)
+    
+    # Bill Payment Account
+    bill_payment_account_id = models.CharField(max_length=255, null=True)
+    bill_payment_account_name = models.CharField(max_length=255, null=True)
+```
+
+### Use Cases for General Mappings
+
+- **Accounts Payable**: Default account for Bill exports
+- **Bank Account**: Default account for Check exports
+- **QBO Expense Account**: Default account for Expense exports
+- **Default CCC Account**: Fallback for unmapped corporate cards
+- **Default CCC Vendor**: Vendor for CCC Bills when not mapping to employee
+- **Bill Payment Account**: Account for payment sync transactions
+
+## Common Mapping Patterns
+
+### Employee Mappings
+
+```python
+class EmployeeMapping(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    source_employee = models.ForeignKey(
+        ExpenseAttribute,
+        on_delete=models.PROTECT,
+        related_name='employee_mapping_source'
+    )
+    destination_employee = models.ForeignKey(
+        DestinationAttribute,
+        on_delete=models.PROTECT,
+        related_name='employee_mapping_destination_employee',
+        null=True
+    )
+    destination_vendor = models.ForeignKey(
+        DestinationAttribute,
+        on_delete=models.PROTECT,
+        related_name='employee_mapping_destination_vendor',
+        null=True
+    )
+    destination_card_account = models.ForeignKey(
+        DestinationAttribute,
+        on_delete=models.PROTECT,
+        related_name='employee_mapping_destination_card_account',
+        null=True
+    )
+```
+
+**Employee mapping determines**:
+- **destination_employee**: QBO Employee for reimbursable expenses (when `employee_field_mapping='EMPLOYEE'`)
+- **destination_vendor**: QBO Vendor for reimbursable expenses (when `employee_field_mapping='VENDOR'`)
+- **destination_card_account**: QBO Account for employee's corporate card expenses
+
+### Category Mappings
+
+Categories can map to QBO Accounts or Items:
+
+```python
+# Category → Account mapping
+Mapping.objects.create(
+    workspace_id=1,
+    source_type='CATEGORY',
+    destination_type='ACCOUNT',
+    source=fyle_category,  # ExpenseAttribute
+    destination=qbo_account  # DestinationAttribute (display_name='Account')
+)
+
+# Category → Item mapping (when import_items=True)
+Mapping.objects.create(
+    workspace_id=1,
+    source_type='CATEGORY',
+    destination_type='ACCOUNT',
+    source=fyle_category,
+    destination=qbo_item  # DestinationAttribute (display_name='Item')
+)
+```
+
+### Project Mappings
+
+Projects can map to multiple QBO entities:
+
+```python
+# Project → Customer
+Mapping.objects.create(
+    source_type='PROJECT',
+    destination_type='CUSTOMER',
+    source=fyle_project,
+    destination=qbo_customer
+)
+
+# Project → Class
+Mapping.objects.create(
+    source_type='PROJECT',
+    destination_type='CLASS',
+    source=fyle_project,
+    destination=qbo_class
+)
+
+# Project → Department
+Mapping.objects.create(
+    source_type='PROJECT',
+    destination_type='DEPARTMENT',
+    source=fyle_project,
+    destination=qbo_department
+)
+```
+
+### Corporate Card Mappings
+
+Map Fyle corporate cards to QBO accounts:
+
+```python
+Mapping.objects.create(
+    workspace_id=1,
+    source_type='CORPORATE_CARD',
+    destination_type='BANK_ACCOUNT',
+    source=fyle_card,  # source_id = corporate_card_id
+    destination=qbo_credit_card_account
+)
+```
+
+When `map_fyle_cards_qbo_account=True`, the system uses the card-specific account instead of the default CCC account.
+
+### Tax Group Mappings
+
+```python
+Mapping.objects.create(
+    workspace_id=1,
+    source_type='TAX_GROUP',
+    destination_type='TAX_CODE',
+    source=fyle_tax_group,  # source_id = tax_group_id
+    destination=qbo_tax_code
+)
+```
+
+## Mapping Settings Configuration
+
+Defines which Fyle fields map to which QBO fields:
+
+```python
+# Example: Map Fyle Projects to QBO Customers
+MappingSetting.objects.create(
+    workspace_id=1,
+    source_field='PROJECT',
+    destination_field='CUSTOMER',
+    import_to_fyle=True  # Import QBO Customers as Fyle Projects
+)
+
+# Example: Map Fyle Cost Centers to QBO Classes
+MappingSetting.objects.create(
+    workspace_id=1,
+    source_field='COST_CENTER',
+    destination_field='CLASS',
+    import_to_fyle=False
+)
+
+# Example: Map Custom Field to QBO Department
+MappingSetting.objects.create(
+    workspace_id=1,
+    source_field='Department',  # Custom field name
+    destination_field='DEPARTMENT',
+    is_custom=True,
+    import_to_fyle=False
+)
+```
+
+### Common Mapping Configurations
+
+| Fyle Field | QBO Field | Common Use Case |
+|------------|-----------|------------------|
+| PROJECT | CUSTOMER | Billable project tracking |
+| PROJECT | CLASS | Department/division tracking |
+| COST_CENTER | CLASS | Cost center tracking |
+| COST_CENTER | DEPARTMENT | Organizational hierarchy |
+| CATEGORY | ACCOUNT | Expense account mapping |
+| TAX_GROUP | TAX_CODE | Sales tax mapping |
+| CORPORATE_CARD | BANK_ACCOUNT | Card-specific accounts |
+
+## Bidirectional Sync
+
+### Import from QBO to Fyle
+
+When `import_to_fyle=True` in MappingSetting:
+
+```python
+MappingSetting.objects.create(
+    source_field='PROJECT',
+    destination_field='CUSTOMER',
+    import_to_fyle=True
+)
+```
+
+**Sync Process**:
+1. Fetch QBO Customers via API
+2. Create/update DestinationAttribute records
+3. If `import_projects=True` in WorkspaceGeneralSettings:
+   - Create Projects in Fyle via Platform API
+   - Create ExpenseAttribute records
+   - Auto-create Mapping records
+
+### Import Configuration
+
+Controlled by WorkspaceGeneralSettings:
+
+```python
+class WorkspaceGeneralSettings:
+    import_categories = models.BooleanField(default=False)
+    # Import QBO Accounts/Items as Fyle Categories
+    
+    import_items = models.BooleanField(default=False)
+    # Import QBO Items (in addition to Accounts)
+    
+    import_projects = models.BooleanField(default=False)
+    # Import QBO Customers as Fyle Projects
+    
+    import_tax_codes = models.BooleanField(default=False)
+    # Import QBO Tax Codes as Fyle Tax Groups
+    
+    import_vendors_as_merchants = models.BooleanField(default=False)
+    # Import QBO Vendors as Fyle Merchants
+    
+    import_code_fields = models.ArrayField(default=list)
+    # Import account codes for selected fields ['ACCOUNT']
+    
+    charts_of_accounts = models.ArrayField(
+        default=['Expense']  # Can also include 'Cost of Goods Sold', etc.
+    )
+```
+
+## Auto-Mapping
+
+### Auto Map Employees
+
+```python
+class WorkspaceGeneralSettings:
+    auto_map_employees = models.CharField(max_length=50, null=True)
+    # Options: 'EMAIL', 'NAME', 'EMPLOYEE_CODE'
+```
+
+**Auto-mapping logic**:
+- **EMAIL**: Match Fyle employee email to QBO Employee/Vendor email
+- **NAME**: Match Fyle employee name to QBO Employee/Vendor display name
+- **EMPLOYEE_CODE**: Match Fyle employee code to QBO Employee number
+
+### Auto Create Entities
+
+```python
+class WorkspaceGeneralSettings:
+    auto_create_destination_entity = models.BooleanField(default=False)
+    # Auto-create QBO Employees/Vendors for unmapped Fyle employees
+    
+    auto_create_merchants_as_vendors = models.BooleanField(default=False)
+    # Auto-create QBO Vendors for Fyle merchants
+```
+
+## Mapping Resolution During Export
+
+When exporting an expense, mappings are resolved in this order:
+
+### 1. Category Mapping Resolution
+
+```python
+def get_category_mapping_and_detail_type(workspace_general_settings, category, workspace_id):
+    # If import_items is enabled, check for Item mapping first
+    if workspace_general_settings.import_items:
+        item_mapping = Mapping.objects.filter(
+            source_type='CATEGORY',
+            destination_type='ACCOUNT',
+            destination__display_name='Item',
+            source__value=category,
+            workspace_id=workspace_id
+        ).first()
+        if item_mapping:
+            return item_mapping, 'ItemBasedExpenseLineDetail'
+    
+    # Otherwise, use Account mapping
+    account_mapping = Mapping.objects.filter(
+        source_type='CATEGORY',
+        destination_type='ACCOUNT',
+        source__value=category,
+        destination__display_name='Account',
+        workspace_id=workspace_id
+    ).first()
+    return account_mapping, 'AccountBasedExpenseLineDetail'
+```
+
+### 2. Employee Mapping Resolution
+
+```python
+employee_mapping = EmployeeMapping.objects.get(
+    source_employee__value=employee_email,
+    workspace_id=workspace_id
+)
+
+if employee_field_mapping == 'EMPLOYEE':
+    entity_id = employee_mapping.destination_employee.destination_id
+elif employee_field_mapping == 'VENDOR':
+    entity_id = employee_mapping.destination_vendor.destination_id
+```
+
+### 3. Dimensional Mapping Resolution
+
+```python
+# Get CLASS mapping setting
+class_setting = MappingSetting.objects.filter(
+    workspace_id=workspace_id,
+    destination_field='CLASS'
+).first()
+
+if class_setting:
+    # Determine source value based on source_field
+    if class_setting.source_field == 'PROJECT':
+        source_value = expense.project
+    elif class_setting.source_field == 'COST_CENTER':
+        source_value = expense.cost_center
+    else:
+        # Custom field
+        attribute = ExpenseAttribute.objects.filter(
+            attribute_type=class_setting.source_field,
+            workspace_id=workspace_id
+        ).first()
+        source_value = expense.custom_properties.get(attribute.display_name)
+    
+    # Find mapping
+    mapping = Mapping.objects.filter(
+        source_type=class_setting.source_field,
+        destination_type='CLASS',
+        source__value=source_value,
+        workspace_id=workspace_id
+    ).first()
+    
+    if mapping:
+        class_id = mapping.destination.destination_id
+```
+
+## Mapping Errors
+
+When a required mapping is missing, an Error record is created:
+
+```python
+class Error(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    type = models.CharField(
+        max_length=50,
+        choices=ERROR_TYPE_CHOICES
+        # 'EMPLOYEE_MAPPING', 'CATEGORY_MAPPING', 'TAX_MAPPING', 'QBO_ERROR'
+    )
+    expense_group = models.ForeignKey(ExpenseGroup, on_delete=models.PROTECT)
+    expense_attribute = models.OneToOneField(ExpenseAttribute, on_delete=models.PROTECT)
+    error_title = models.CharField(max_length=255)  # Attribute value
+    error_detail = models.TextField()  # "[Field] mapping is missing"
+    is_resolved = models.BooleanField(default=False)
+```
+
+### Error Resolution
+
+When a mapping is created, related errors are auto-resolved:
+
+1. User creates mapping via UI
+2. Mapping record is created in database
+3. System queries for Error records with matching expense_attribute
+4. Errors are marked as `is_resolved=True`
+5. User can re-export the failed expense groups
+
+## Related Documentation
+
+- [Workspaces](/concepts/workspaces) - Workspace settings that control mappings
+- [Expense Groups](/concepts/expense-groups) - How mappings are applied during export
+- [Architecture](/concepts/architecture) - Overall system design

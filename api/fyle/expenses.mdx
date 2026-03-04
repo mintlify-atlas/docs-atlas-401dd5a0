@@ -1,0 +1,248 @@
+---
+title: "Expenses"
+description: "List and filter Fyle expenses in a workspace"
+---
+
+## GET /api/workspaces/{id}/fyle/expenses/
+
+Retrieve a list of expenses from Fyle for a specific workspace with support for filtering and pagination.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  Workspace ID
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="org_id" type="string">
+  Filter expenses by Fyle organization ID
+</ParamField>
+
+<ParamField query="is_skipped" type="boolean">
+  Filter by skipped status. Set to `true` to get only skipped expenses, `false` for non-skipped expenses
+</ParamField>
+
+<ParamField query="updated_at__gte" type="datetime">
+  Filter expenses updated on or after this date (ISO 8601 format)
+</ParamField>
+
+<ParamField query="updated_at__lte" type="datetime">
+  Filter expenses updated on or before this date (ISO 8601 format)
+</ParamField>
+
+<ParamField query="expense_number" type="string">
+  Search by expense number (case-insensitive partial match)
+</ParamField>
+
+<ParamField query="employee_name" type="string">
+  Search by employee name (case-insensitive partial match)
+</ParamField>
+
+<ParamField query="employee_email" type="string">
+  Search by employee email (case-insensitive partial match)
+</ParamField>
+
+<ParamField query="claim_number" type="string">
+  Search by claim number (case-insensitive partial match)
+</ParamField>
+
+### Response
+
+Returns a paginated list of expenses ordered by `updated_at` (descending).
+
+<ResponseField name="count" type="integer">
+  Total number of expenses matching the filters
+</ResponseField>
+
+<ResponseField name="next" type="string">
+  URL to the next page of results (null if no more pages)
+</ResponseField>
+
+<ResponseField name="previous" type="string">
+  URL to the previous page of results (null if on first page)
+</ResponseField>
+
+<ResponseField name="results" type="array">
+  Array of expense objects
+  
+  <Expandable title="Expense Object">
+    <ResponseField name="updated_at" type="datetime">
+      When the expense was last updated
+    </ResponseField>
+    
+    <ResponseField name="claim_number" type="string">
+      Claim number associated with the expense
+    </ResponseField>
+    
+    <ResponseField name="employee_email" type="string">
+      Email address of the employee who filed the expense
+    </ResponseField>
+    
+    <ResponseField name="employee_name" type="string">
+      Name of the employee who filed the expense
+    </ResponseField>
+    
+    <ResponseField name="fund_source" type="string">
+      Fund source - either `PERSONAL` (reimbursable) or `CCC` (corporate credit card)
+    </ResponseField>
+    
+    <ResponseField name="expense_number" type="string">
+      Unique expense number from Fyle
+    </ResponseField>
+    
+    <ResponseField name="payment_number" type="string">
+      Payment number if the expense has been paid
+    </ResponseField>
+    
+    <ResponseField name="vendor" type="string">
+      Vendor name for the expense
+    </ResponseField>
+    
+    <ResponseField name="category" type="string">
+      Expense category
+    </ResponseField>
+    
+    <ResponseField name="amount" type="float">
+      Expense amount in home currency
+    </ResponseField>
+    
+    <ResponseField name="report_id" type="string">
+      Report ID the expense belongs to
+    </ResponseField>
+    
+    <ResponseField name="expense_id" type="string">
+      Unique Fyle expense ID
+    </ResponseField>
+    
+    <ResponseField name="org_id" type="string">
+      Fyle organization ID
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Expense Model Fields
+
+The Expense model contains the following key fields:
+
+### Identity Fields
+- `expense_id` - Unique Fyle expense identifier
+- `expense_number` - Human-readable expense number
+- `org_id` - Fyle organization ID
+- `workspace` - Associated workspace
+
+### Employee Information
+- `employee_email` - Employee's email address
+- `employee_name` - Employee's full name
+
+### Financial Details
+- `amount` - Expense amount in home currency
+- `currency` - Home currency code
+- `foreign_amount` - Amount in foreign currency (if applicable)
+- `foreign_currency` - Foreign currency code
+- `tax_amount` - Tax amount
+- `tax_group_id` - Tax group identifier
+
+### Categorization
+- `category` - Primary expense category
+- `sub_category` - Expense sub-category
+- `project` - Associated project
+- `cost_center` - Cost center
+- `vendor` - Vendor name
+
+### Status & Classification
+- `state` - Expense state (e.g., APPROVED, PAID)
+- `fund_source` - `PERSONAL` or `CCC`
+- `reimbursable` - Whether expense is reimbursable
+- `billable` - Whether expense is billable
+- `exported` - Whether expense has been exported to QuickBooks
+- `is_skipped` - Whether expense was skipped during import
+
+### Report Information
+- `report_id` - Associated report ID
+- `report_title` - Report title
+- `claim_number` - Claim number
+- `settlement_id` - Settlement identifier
+
+### Payment & Card Details
+- `corporate_card_id` - Corporate card ID
+- `masked_corporate_card_number` - Masked card number
+- `bank_transaction_id` - Bank transaction identifier
+- `payment_number` - Payment reference number
+- `paid_on_qbo` - Payment status in QuickBooks
+- `paid_on_fyle` - Payment status in Fyle
+
+### Dates
+- `spent_at` - When expense was incurred
+- `approved_at` - When expense was approved
+- `verified_at` - When report was verified
+- `posted_at` - When money was taken from bank
+- `expense_created_at` - When expense was created in Fyle
+- `expense_updated_at` - When expense was last updated in Fyle
+
+### Additional Data
+- `purpose` - Expense purpose/description
+- `file_ids` - Array of attached file IDs
+- `custom_properties` - JSON object with custom field values
+- `accounting_export_summary` - JSON object with export status information
+- `previous_export_state` - Previous export state for tracking
+
+<RequestExample>
+
+```bash cURL
+curl --request GET \
+  --url 'https://api.fylehq.com/api/workspaces/1/fyle/expenses/?fund_source=PERSONAL&is_skipped=false' \
+  --header 'Authorization: Bearer <token>'
+```
+
+```python Python
+import requests
+
+url = "https://api.fylehq.com/api/workspaces/1/fyle/expenses/"
+params = {
+    "fund_source": "PERSONAL",
+    "is_skipped": False
+}
+headers = {"Authorization": "Bearer <token>"}
+
+response = requests.get(url, params=params, headers=headers)
+print(response.json())
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "count": 150,
+  "next": "https://api.fylehq.com/api/workspaces/1/fyle/expenses/?page=2",
+  "previous": null,
+  "results": [
+    {
+      "updated_at": "2024-03-15T10:30:00Z",
+      "claim_number": "C/2024/03/R/1",
+      "employee_email": "john.doe@example.com",
+      "employee_name": "John Doe",
+      "fund_source": "PERSONAL",
+      "expense_number": "E/2024/03/T/15",
+      "payment_number": "P/2024/03/001",
+      "vendor": "Uber",
+      "category": "Transportation",
+      "amount": 45.50,
+      "report_id": "rpGVKiLmvN4O",
+      "expense_id": "txKc9FrLhTWi",
+      "org_id": "orHVw3ikkCxJ"
+    }
+  ]
+}
+```
+
+</ResponseExample>
+
+## Notes
+
+- The expense list is ordered by `updated_at` in descending order (most recently updated first)
+- Search fields (`expense_number`, `employee_name`, `employee_email`, `claim_number`) are OR-ed together, meaning an expense matching any of these will be included
+- Date filters use ISO 8601 format (e.g., `2024-03-15T10:30:00Z`)
+- Pagination is automatically applied with default page size

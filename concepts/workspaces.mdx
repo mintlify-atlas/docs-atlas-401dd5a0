@@ -1,0 +1,327 @@
+---
+title: Workspaces
+description: Multi-workspace support, workspace settings, and workspace-level isolation in Fyle QBO integration
+---
+
+## Overview
+
+Workspaces provide multi-tenant isolation in the Fyle QBO API. Each workspace represents a unique connection between a Fyle organization and a QuickBooks Online company. All data (expenses, mappings, settings) is scoped to a specific workspace.
+
+## Workspace Model
+
+The core `Workspace` model establishes the foundation for multi-tenant architecture:
+
+```python
+class Workspace(models.Model):
+    id = models.AutoField(primary_key=True)
+    name = models.CharField(max_length=255)
+    user = models.ManyToManyField(User)
+    fyle_org_id = models.CharField(max_length=255, unique=True)
+    fyle_currency = models.CharField(max_length=5, null=True)
+    qbo_realm_id = models.CharField(max_length=255, null=True)
+    cluster_domain = models.CharField(max_length=255, null=True)
+    app_version = models.CharField(max_length=2, default='v2')
+    last_synced_at = models.DateTimeField(null=True)
+    ccc_last_synced_at = models.DateTimeField(null=True)
+    source_synced_at = models.DateTimeField(null=True)
+    destination_synced_at = models.DateTimeField(null=True)
+    onboarding_state = models.CharField(
+        max_length=50,
+        choices=ONBOARDING_STATE_CHOICES,
+        default='CONNECTION'
+    )
+    org_settings = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+```
+
+### Key Fields
+
+- **fyle_org_id**: Unique identifier for the Fyle organization (unique constraint)
+- **qbo_realm_id**: QuickBooks Online company ID
+- **app_version**: API version (`v1` or `v2`)
+- **onboarding_state**: Tracks setup progress through connection flow
+- **sync timestamps**: Track last sync times for expenses, dimensions, and CCC expenses
+
+### Onboarding States
+
+The workspace progresses through these states during setup:
+
+```python
+ONBOARDING_STATE_CHOICES = (
+    ('CONNECTION', 'CONNECTION'),                        # Initial state
+    ('EXPORT_SETTINGS', 'EXPORT_SETTINGS'),             # Configure export settings
+    ('IMPORT_SETTINGS', 'IMPORT_SETTINGS'),             # Configure import settings
+    ('ADVANCED_CONFIGURATION', 'ADVANCED_CONFIGURATION'), # Advanced options
+    ('COMPLETE', 'COMPLETE'),                           # Setup complete
+)
+```
+
+## Workspace Credentials
+
+### Fyle Credentials
+
+Stores OAuth tokens for accessing Fyle APIs:
+
+```python
+class FyleCredential(models.Model):
+    id = models.AutoField(primary_key=True)
+    refresh_token = models.TextField()
+    cluster_domain = models.CharField(max_length=255, null=True)
+    workspace = models.OneToOneField(Workspace, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+```
+
+### QBO Credentials
+
+Stores OAuth tokens and company information for QuickBooks Online:
+
+```python
+class QBOCredential(models.Model):
+    id = models.AutoField(primary_key=True)
+    refresh_token = models.TextField(null=True)
+    realm_id = models.CharField(max_length=40, null=True)
+    is_expired = models.BooleanField(default=False)
+    company_name = models.CharField(max_length=255, null=True)
+    country = models.CharField(max_length=255, null=True)
+    currency = models.CharField(max_length=255, null=True)
+    workspace = models.OneToOneField(Workspace, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @staticmethod
+    def get_active_qbo_credentials(workspace_id):
+        return QBOCredential.objects.get(
+            workspace_id=workspace_id,
+            is_expired=False,
+            refresh_token__isnull=False
+        )
+```
+
+## Workspace General Settings
+
+Comprehensive configuration for export and import behavior:
+
+```python
+class WorkspaceGeneralSettings(models.Model):
+    workspace = models.OneToOneField(
+        Workspace,
+        on_delete=models.PROTECT,
+        related_name='workspace_general_settings'
+    )
+    
+    # Export Configuration
+    reimbursable_expenses_object = models.CharField(max_length=50, null=True)
+    corporate_credit_card_expenses_object = models.CharField(max_length=50, null=True)
+    
+    # Employee Mapping
+    employee_field_mapping = models.CharField(max_length=50)
+    auto_map_employees = models.CharField(max_length=50, null=True)
+    auto_create_destination_entity = models.BooleanField(default=False)
+    
+    # Vendor Mapping
+    map_merchant_to_vendor = models.BooleanField(default=False)
+    auto_create_merchants_as_vendors = models.BooleanField(default=False)
+    
+    # Import Configuration
+    import_categories = models.BooleanField(default=False)
+    import_items = models.BooleanField(default=False)
+    import_projects = models.BooleanField(default=False)
+    import_tax_codes = models.BooleanField(default=False, null=True)
+    import_vendors_as_merchants = models.BooleanField(default=False)
+    import_code_fields = models.ArrayField(default=list)
+    
+    # Chart of Accounts
+    charts_of_accounts = models.ArrayField(
+        base_field=models.CharField(max_length=100),
+        default=get_default_chart_of_accounts  # ['Expense']
+    )
+    
+    # Memo Configuration
+    memo_structure = models.ArrayField(
+        base_field=models.CharField(max_length=100),
+        default=get_default_memo_fields
+        # ['employee_email', 'category', 'spent_on', 'report_number', 'purpose', 'expense_link']
+    )
+    
+    # Payment Sync
+    sync_fyle_to_qbo_payments = models.BooleanField(default=False)
+    sync_qbo_to_fyle_payments = models.BooleanField(default=False)
+    
+    # Advanced Settings
+    change_accounting_period = models.BooleanField(default=True)
+    je_single_credit_line = models.BooleanField(default=False)
+    map_fyle_cards_qbo_account = models.BooleanField(default=True)
+    is_multi_currency_allowed = models.BooleanField(default=False)
+    name_in_journal_entry = models.CharField(
+        max_length=100,
+        default='EMPLOYEE',
+        choices=NAME_IN_JOURNAL_ENTRY
+    )
+    
+    # Feature Flags
+    category_sync_version = models.CharField(default='v2', max_length=50)
+    skip_accounting_export_summary_post = models.BooleanField(default=False)
+    is_sync_after_timestamp_enabled = models.BooleanField(default=True)
+```
+
+### Export Configuration Options
+
+Reimbursable and CCC expenses can be exported as different QBO entities:
+
+- **BILL** - QBO Bill
+- **EXPENSE** - QBO Expense
+- **CHECK** - QBO Check (Cheque)
+- **JOURNAL ENTRY** - QBO Journal Entry
+- **CREDIT CARD PURCHASE** - QBO Credit Card Purchase
+- **DEBIT CARD EXPENSE** - QBO Debit Card Expense
+
+### Employee Field Mapping
+
+Determines how Fyle employees map to QBO:
+
+- **EMPLOYEE**: Map to QBO Employee
+- **VENDOR**: Map to QBO Vendor
+
+## Workspace Schedule
+
+Automates periodic synchronization:
+
+```python
+class WorkspaceSchedule(models.Model):
+    workspace = models.OneToOneField(
+        Workspace,
+        on_delete=models.PROTECT,
+        related_name='workspace_schedules'
+    )
+    enabled = models.BooleanField(default=False)
+    start_datetime = models.DateTimeField(null=True)
+    interval_hours = models.IntegerField(null=True)
+    error_count = models.IntegerField(null=True)
+    additional_email_options = models.JSONField(default=list, null=True)
+    emails_selected = models.ArrayField(
+        base_field=models.CharField(max_length=255),
+        null=True
+    )
+    is_real_time_export_enabled = models.BooleanField(default=False)
+    schedule = models.OneToOneField(Schedule, on_delete=models.PROTECT, null=True)
+```
+
+### Schedule Features
+
+- **Periodic Export**: Schedule automatic exports at intervals (e.g., every 24 hours)
+- **Real-time Export**: Export expenses immediately upon approval
+- **Email Notifications**: Send export summaries to specified email addresses
+- **Error Tracking**: Count consecutive failures for alerting
+
+## Last Export Details
+
+Tracks the most recent export operation:
+
+```python
+class LastExportDetail(models.Model):
+    last_exported_at = models.DateTimeField(null=True)
+    next_export_at = models.DateTimeField(null=True)
+    export_mode = models.CharField(
+        max_length=50,
+        choices=EXPORT_MODE_CHOICES  # 'MANUAL' or 'AUTO'
+    )
+    total_expense_groups_count = models.IntegerField(null=True)
+    successful_expense_groups_count = models.IntegerField(null=True)
+    failed_expense_groups_count = models.IntegerField(null=True)
+    unmapped_card_count = models.IntegerField(default=0)
+    workspace = models.OneToOneField(Workspace, on_delete=models.PROTECT)
+```
+
+Used for dashboard display and export status tracking.
+
+## Feature Configuration
+
+Workspace-level feature flags with caching:
+
+```python
+class FeatureConfig(models.Model):
+    workspace = models.OneToOneField(Workspace, on_delete=models.PROTECT)
+    export_via_rabbitmq = models.BooleanField(default=True)
+    import_via_rabbitmq = models.BooleanField(default=True)
+    fyle_webhook_sync_enabled = models.BooleanField(default=True)
+
+    @classmethod
+    def get_feature_config(cls, workspace_id: int, key: str):
+        # Caches feature config for 48 hours
+        cache_key_enum = cache_key_map.get(key)
+        cache_key = cache_key_enum.value.format(workspace_id=workspace_id)
+        cached_value = cache.get(cache_key)
+        
+        if cached_value is not None:
+            return cached_value
+        
+        feature_config = cls.objects.get(workspace_id=workspace_id)
+        value = getattr(feature_config, key)
+        cache.set(cache_key, value, 172800)  # 48 hours
+        return value
+```
+
+### Feature Flags
+
+- **export_via_rabbitmq**: Use RabbitMQ for export operations (vs Django Q)
+- **import_via_rabbitmq**: Use RabbitMQ for import operations
+- **fyle_webhook_sync_enabled**: Process Fyle webhooks for real-time sync
+
+## Multi-Workspace Support
+
+The API enforces workspace-level data isolation:
+
+### Permissions
+
+Custom workspace permissions ensure users can only access their workspaces:
+
+```python
+# REST Framework configuration
+REST_FRAMEWORK = {
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+        'apps.workspaces.permissions.WorkspacePermissions'
+    )
+}
+```
+
+### Data Relationships
+
+All models include a workspace foreign key:
+
+```python
+class Expense(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    # ... other fields
+
+class ExpenseGroup(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    # ... other fields
+
+class Mapping(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.PROTECT)
+    # ... other fields
+```
+
+### Querying by Workspace
+
+All queries filter by workspace_id:
+
+```python
+# Get workspace-specific expenses
+expenses = Expense.objects.filter(workspace_id=workspace_id)
+
+# Get workspace-specific mappings
+mappings = Mapping.objects.filter(workspace_id=workspace_id)
+
+# Get workspace settings
+settings = WorkspaceGeneralSettings.objects.get(workspace_id=workspace_id)
+```
+
+## Related Documentation
+
+- [Architecture](/concepts/architecture) - Overall system architecture
+- [Expense Groups](/concepts/expense-groups) - Expense grouping by workspace
+- [Mappings](/concepts/mappings) - Workspace-specific field mappings

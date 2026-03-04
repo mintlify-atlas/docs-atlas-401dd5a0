@@ -1,0 +1,446 @@
+---
+title: Export Settings
+description: Configure how expenses are exported from Fyle to QuickBooks Online
+---
+
+## Overview
+
+Export settings control how expenses are exported from Fyle to QuickBooks Online, including the export object type, date selection, grouping logic, and account mappings.
+
+## Get Export Settings
+
+Retrieve the current export configuration for a workspace.
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.fylehq.com/api/v2/workspaces/1/export_settings/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+```python Python
+import requests
+
+workspace_id = 1
+url = f"https://api.fylehq.com/api/v2/workspaces/{workspace_id}/export_settings/"
+headers = {"Authorization": "Bearer YOUR_ACCESS_TOKEN"}
+
+response = requests.get(url, headers=headers)
+export_settings = response.json()
+```
+</CodeGroup>
+
+**Endpoint:** `GET /api/v2/workspaces/{workspace_id}/export_settings/`
+
+**Response:**
+```json
+{
+  "workspace_id": 1,
+  "workspace_general_settings": {
+    "reimbursable_expenses_object": "BILL",
+    "corporate_credit_card_expenses_object": "CREDIT CARD PURCHASE",
+    "name_in_journal_entry": "EMPLOYEE"
+  },
+  "expense_group_settings": {
+    "reimbursable_expense_group_fields": ["employee_email", "report_id", "fund_source"],
+    "corporate_credit_card_expense_group_fields": ["employee_email", "report_id", "fund_source"],
+    "expense_state": "PAYMENT_PROCESSING",
+    "ccc_expense_state": "PAID",
+    "reimbursable_export_date_type": "current_date",
+    "ccc_export_date_type": "spent_at",
+    "split_expense_grouping": "MULTIPLE_LINE_ITEM"
+  },
+  "general_mappings": {
+    "accounts_payable": {"id": "123", "name": "Accounts Payable"},
+    "qbo_expense_account": {"id": "456", "name": "Expense Account"},
+    "bank_account": {"id": "789", "name": "Checking Account"},
+    "default_ccc_account": {"id": "101", "name": "Corporate Card Account"},
+    "default_debit_card_account": {"id": "102", "name": "Debit Card Account"},
+    "default_ccc_vendor": {"id": "201", "name": "Credit Card Vendor"}
+  }
+}
+```
+
+## Update Export Settings
+
+Configure export settings for reimbursable and corporate card expenses.
+
+<CodeGroup>
+```bash cURL
+curl -X PUT https://api.fylehq.com/api/v2/workspaces/1/export_settings/ \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workspace_general_settings": {
+      "reimbursable_expenses_object": "BILL",
+      "corporate_credit_card_expenses_object": "CREDIT CARD PURCHASE",
+      "name_in_journal_entry": "EMPLOYEE"
+    },
+    "expense_group_settings": {
+      "reimbursable_expense_group_fields": ["employee_email", "report_id"],
+      "corporate_credit_card_expense_group_fields": ["employee_email", "report_id"],
+      "expense_state": "PAYMENT_PROCESSING",
+      "ccc_expense_state": "PAID",
+      "reimbursable_export_date_type": "last_spent_at",
+      "ccc_export_date_type": "spent_at",
+      "split_expense_grouping": "MULTIPLE_LINE_ITEM"
+    },
+    "general_mappings": {
+      "accounts_payable": {"id": "123", "name": "Accounts Payable"},
+      "qbo_expense_account": {"id": "456", "name": "Expense Account"},
+      "bank_account": {"id": "789", "name": "Checking Account"},
+      "default_ccc_account": {"id": "101", "name": "Corporate Card Account"},
+      "default_debit_card_account": {"id": "102", "name": "Debit Card Account"},
+      "default_ccc_vendor": {"id": "201", "name": "Credit Card Vendor"}
+    }
+  }'
+```
+
+```python Python
+import requests
+
+workspace_id = 1
+url = f"https://api.fylehq.com/api/v2/workspaces/{workspace_id}/export_settings/"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN",
+    "Content-Type": "application/json"
+}
+data = {
+    "workspace_general_settings": {
+        "reimbursable_expenses_object": "BILL",
+        "corporate_credit_card_expenses_object": "CREDIT CARD PURCHASE",
+        "name_in_journal_entry": "EMPLOYEE"
+    },
+    "expense_group_settings": {
+        "reimbursable_expense_group_fields": ["employee_email", "report_id"],
+        "corporate_credit_card_expense_group_fields": ["employee_email", "report_id"],
+        "expense_state": "PAYMENT_PROCESSING",
+        "ccc_expense_state": "PAID",
+        "reimbursable_export_date_type": "last_spent_at",
+        "ccc_export_date_type": "spent_at",
+        "split_expense_grouping": "MULTIPLE_LINE_ITEM"
+    },
+    "general_mappings": {
+        "accounts_payable": {"id": "123", "name": "Accounts Payable"},
+        "qbo_expense_account": {"id": "456", "name": "Expense Account"},
+        "bank_account": {"id": "789", "name": "Checking Account"},
+        "default_ccc_account": {"id": "101", "name": "Corporate Card Account"},
+        "default_debit_card_account": {"id": "102", "name": "Debit Card Account"},
+        "default_ccc_vendor": {"id": "201", "name": "Credit Card Vendor"}
+    }
+}
+
+response = requests.put(url, headers=headers, json=data)
+```
+</CodeGroup>
+
+**Endpoint:** `PUT /api/v2/workspaces/{workspace_id}/export_settings/`
+
+## Reimbursable Expense Export
+
+### Export Object Types
+
+Reimbursable expenses can be exported as:
+
+- **BILL**: Creates a bill in QuickBooks Online (requires `accounts_payable` mapping)
+- **EXPENSE**: Creates an expense transaction
+- **JOURNAL ENTRY**: Creates a journal entry
+
+```json
+{
+  "workspace_general_settings": {
+    "reimbursable_expenses_object": "BILL"
+  }
+}
+```
+
+### Export Date Types
+
+Control which date is used for the export transaction:
+
+- `current_date`: Today's date
+- `approved_at`: Date when the expense report was approved
+- `spent_at`: Date when the expense was incurred
+- `verified_at`: Date when the expense was verified
+- `last_spent_at`: Latest spend date in the expense group
+- `posted_at`: Date when the card transaction posted
+
+```json
+{
+  "expense_group_settings": {
+    "reimbursable_export_date_type": "last_spent_at"
+  }
+}
+```
+
+### Expense State
+
+Define at which state reimbursable expenses should be exported:
+
+- `PAYMENT_PROCESSING`: Export when the report is approved and ready for payment
+- `PAID`: Export only after the reimbursement is marked as paid
+
+```json
+{
+  "expense_group_settings": {
+    "expense_state": "PAYMENT_PROCESSING"
+  }
+}
+```
+
+## Corporate Credit Card Expenses
+
+### Export Object Types
+
+Corporate card expenses can be exported as:
+
+- **CREDIT CARD PURCHASE**: Creates a credit card purchase transaction
+- **BILL**: Creates a bill (requires vendor mapping)
+- **JOURNAL ENTRY**: Creates a journal entry
+- **DEBIT CARD EXPENSE**: Creates a debit card expense (requires bank account)
+
+```json
+{
+  "workspace_general_settings": {
+    "corporate_credit_card_expenses_object": "CREDIT CARD PURCHASE"
+  }
+}
+```
+
+### CCC Expense State
+
+Define at which state corporate card expenses should be exported:
+
+- `APPROVED`: Export when the expense is approved
+- `PAID`: Export when the card transaction is paid
+- `PAYMENT_PROCESSING`: Export when ready for payment
+
+```json
+{
+  "expense_group_settings": {
+    "ccc_expense_state": "PAID"
+  }
+}
+```
+
+### CCC Export Date
+
+Control which date is used for corporate card exports:
+
+```json
+{
+  "expense_group_settings": {
+    "ccc_export_date_type": "spent_at"
+  }
+}
+```
+
+## Expense Grouping
+
+### Group By Fields
+
+Expenses are grouped before export based on specified fields:
+
+**Available grouping fields:**
+- `employee_email`: Group by employee
+- `report_id`: Group by expense report
+- `claim_number`: Group by claim number
+- `settlement_id`: Group by settlement
+- `fund_source`: Group by funding source (PERSONAL/CCC)
+- `vendor`: Group by merchant/vendor
+- `category`: Group by expense category
+- `expense_id`: Export each expense individually
+
+```json
+{
+  "expense_group_settings": {
+    "reimbursable_expense_group_fields": ["employee_email", "report_id", "fund_source"],
+    "corporate_credit_card_expense_group_fields": ["employee_email", "report_id", "fund_source"]
+  }
+}
+```
+
+<Info>
+`fund_source` is automatically added to ensure reimbursable and corporate card expenses are not mixed.
+</Info>
+
+### Split Expense Grouping
+
+Define how split expenses are handled:
+
+- `SINGLE_LINE_ITEM`: Each split is exported as a separate line item
+- `MULTIPLE_LINE_ITEM`: Splits are combined into multiple line items per transaction
+
+```json
+{
+  "expense_group_settings": {
+    "split_expense_grouping": "MULTIPLE_LINE_ITEM"
+  }
+}
+```
+
+## Account Mappings
+
+### Required Mappings
+
+Different export types require different account mappings:
+
+| Export Type | Required Mappings |
+|-------------|------------------|
+| Bill (Reimbursable) | `accounts_payable`, `bank_account` |
+| Bill (CCC) | `accounts_payable`, `default_ccc_vendor` |
+| Credit Card Purchase | `default_ccc_account` |
+| Debit Card Expense | `default_debit_card_account`, `bank_account` |
+| Expense | `qbo_expense_account`, `bank_account` |
+| Journal Entry | `qbo_expense_account` |
+
+### General Mappings
+
+```json
+{
+  "general_mappings": {
+    "accounts_payable": {"id": "123", "name": "Accounts Payable"},
+    "qbo_expense_account": {"id": "456", "name": "Expense Account"},
+    "bank_account": {"id": "789", "name": "Checking Account"},
+    "default_ccc_account": {"id": "101", "name": "Corporate Card Account"},
+    "default_debit_card_account": {"id": "102", "name": "Debit Card Account"},
+    "default_ccc_vendor": {"id": "201", "name": "Credit Card Vendor"}
+  }
+}
+```
+
+<Warning>
+All mappings must reference valid QuickBooks Online accounts or vendors. Use the QBO sync APIs to fetch available accounts.
+</Warning>
+
+## Journal Entry Settings
+
+### Name in Journal Entry
+
+For journal entries, specify whether to use merchant or employee name:
+
+```json
+{
+  "workspace_general_settings": {
+    "name_in_journal_entry": "EMPLOYEE"  // or "MERCHANT"
+  }
+}
+```
+
+## Card Mapping
+
+### Automatic Card Mapping
+
+When corporate card expenses are exported as certain types, card-to-account mapping is automatically enabled:
+
+```python
+enable_cards_mapping = True if (
+    corporate_credit_card_expenses_object and 
+    corporate_credit_card_expenses_object != 'BILL'
+) else False
+```
+
+This creates a mapping setting:
+```json
+{
+  "source_field": "CORPORATE_CARD",
+  "destination_field": "CREDIT_CARD_ACCOUNT",
+  "import_to_fyle": false
+}
+```
+
+## Validation Rules
+
+### Required Fields
+
+The following fields are required when updating export settings:
+
+- `workspace_general_settings`
+- `expense_group_settings`
+- `general_mappings`
+
+### Default Values
+
+If not specified, the following defaults are applied:
+
+```python
+if not reimbursable_expense_group_fields:
+    reimbursable_expense_group_fields = ['employee_email', 'report_id', 'fund_source']
+
+if not corporate_credit_card_expense_group_fields:
+    corporate_credit_card_expense_group_fields = ['employee_email', 'report_id', 'fund_source']
+
+if not reimbursable_export_date_type:
+    reimbursable_export_date_type = 'current_date'
+
+if not ccc_export_date_type:
+    ccc_export_date_type = 'current_date'
+```
+
+## Onboarding State
+
+Successfully updating export settings advances the workspace onboarding state:
+
+```
+EXPORT_SETTINGS → IMPORT_SETTINGS
+```
+
+## Common Export Configurations
+
+<AccordionGroup>
+  <Accordion title="Bills for Reimbursable, Credit Card Purchases for CCC">
+    ```json
+    {
+      "workspace_general_settings": {
+        "reimbursable_expenses_object": "BILL",
+        "corporate_credit_card_expenses_object": "CREDIT CARD PURCHASE"
+      },
+      "expense_group_settings": {
+        "reimbursable_expense_group_fields": ["employee_email", "report_id"],
+        "corporate_credit_card_expense_group_fields": ["employee_email", "report_id"],
+        "expense_state": "PAYMENT_PROCESSING",
+        "ccc_expense_state": "PAID",
+        "reimbursable_export_date_type": "last_spent_at",
+        "ccc_export_date_type": "spent_at"
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Journal Entries for Both">
+    ```json
+    {
+      "workspace_general_settings": {
+        "reimbursable_expenses_object": "JOURNAL ENTRY",
+        "corporate_credit_card_expenses_object": "JOURNAL ENTRY",
+        "name_in_journal_entry": "EMPLOYEE"
+      },
+      "expense_group_settings": {
+        "expense_state": "PAYMENT_PROCESSING",
+        "ccc_expense_state": "APPROVED"
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Individual Expense Export">
+    ```json
+    {
+      "expense_group_settings": {
+        "reimbursable_expense_group_fields": ["expense_id"],
+        "corporate_credit_card_expense_group_fields": ["expense_id"]
+      }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Import Settings" icon="download" href="/integration/import-settings">
+    Configure data import from QuickBooks Online
+  </Card>
+  <Card title="Trigger Export" icon="play" href="/api/workspaces/workspaces">
+    Trigger manual expense export
+  </Card>
+</CardGroup>
