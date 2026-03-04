@@ -1,0 +1,141 @@
+{
+  "projectType": "api-service",
+  "projectName": "Fyle QBO API",
+  "projectDescription": "Django REST Framework API for Fyle QuickBooks Online Integration",
+  "theme": "sequoia",
+  "primaryColor": "#1c63ec",
+  "lightColor": "#8cb4f4",
+  "darkColor": "#04143c",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Setup & Configuration",
+            "pages": [
+              "setup/installation",
+              "setup/docker",
+              "setup/environment-variables"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/architecture",
+              "concepts/workspaces",
+              "concepts/expense-groups",
+              "concepts/mappings"
+            ]
+          },
+          {
+            "group": "Integration",
+            "pages": [
+              "integration/fyle-connection",
+              "integration/qbo-connection",
+              "integration/export-settings",
+              "integration/import-settings"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
+              "development/running-tests",
+              "development/pre-commit-hooks",
+              "development/migrations"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Workspaces",
+            "pages": [
+              "api/workspaces/workspaces",
+              "api/workspaces/settings",
+              "api/workspaces/export-settings",
+              "api/workspaces/import-settings",
+              "api/workspaces/advanced-configurations"
+            ]
+          },
+          {
+            "group": "Fyle",
+            "pages": [
+              "api/fyle/expenses",
+              "api/fyle/expense-groups",
+              "api/fyle/sync"
+            ]
+          },
+          {
+            "group": "QuickBooks Online",
+            "pages": [
+              "api/qbo/vendors",
+              "api/qbo/employees",
+              "api/qbo/destination-attributes",
+              "api/qbo/sync-dimensions",
+              "api/qbo/webhooks"
+            ]
+          },
+          {
+            "group": "Mappings",
+            "pages": [
+              "api/mappings/general-mappings",
+              "api/mappings/employee-mappings"
+            ]
+          },
+          {
+            "group": "Tasks",
+            "pages": [
+              "api/tasks/tasks"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Fyle to QuickBooks Online expense synchronization",
+    "Bidirectional employee and category mapping",
+    "Configurable export settings for expenses",
+    "Real-time webhook support for QBO updates",
+    "Multi-workspace support with isolated configurations",
+    "Automated expense grouping and export",
+    "Django Q cluster for async task processing",
+    "Token health monitoring and auto-refresh"
+  ],
+  "publicApiSurface": [
+    "POST /api/workspaces/",
+    "GET /api/workspaces/{workspace_id}/",
+    "POST /api/workspaces/{workspace_id}/connect_qbo/authorization_code/",
+    "POST /api/workspaces/{workspace_id}/exports/trigger/",
+    "GET /api/workspaces/{workspace_id}/settings/general/",
+    "POST /api/v2/workspaces/{workspace_id}/export_settings/",
+    "POST /api/v2/workspaces/{workspace_id}/import_settings/",
+    "GET /api/workspaces/{workspace_id}/fyle/expenses/",
+    "GET /api/workspaces/{workspace_id}/fyle/expense_groups/",
+    "POST /api/workspaces/{workspace_id}/qbo/vendors/",
+    "POST /api/workspaces/{workspace_id}/qbo/employees/",
+    "POST /api/workspaces/{workspace_id}/qbo/sync_dimensions/",
+    "GET /api/workspaces/{workspace_id}/qbo/destination_attributes/",
+    "POST /api/workspaces/qbo/webhook_callback/",
+    "GET /api/workspaces/{workspace_id}/mappings/general/",
+    "GET /api/workspaces/{workspace_id}/tasks/",
+    "GET /api/workspaces/{workspace_id}/token_health/"
+  ]
+}
